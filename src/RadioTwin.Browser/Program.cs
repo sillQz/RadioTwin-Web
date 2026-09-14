@@ -12,6 +12,6 @@ internal static class Program
         .WithInterFont()
         .StartBrowserAppAsync("out",new BrowserPlatformOptions
         {
-            PreferFileDialogPolyfill=true
+            PreferFileDialogPolyfill=false
         });
 }

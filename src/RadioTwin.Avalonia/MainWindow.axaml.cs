@@ -21,7 +21,7 @@ public partial class MainView : UserControl
         DataContext = state;
         if (OperatingSystem.IsBrowser())
         {
-            RuntimeText.Text = "CORE 0.21 · WASM · net10.0";
+            RuntimeText.Text = "CORE 0.21.1 · WASM · net10.0";
             EngineLine1.Text = "Схема · PCB · 3D";
             EngineLine2.Text = "DRC · FEA · RF";
         }
@@ -69,29 +69,56 @@ public partial class MainView : UserControl
 
     private async void Open_Click(object? sender, RoutedEventArgs e)
     {
-        var storage=TopLevel.GetTopLevel(this)?.StorageProvider;
-        if(storage is null)return;
-        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+        try
         {
-            Title = "Открыть проект RadioTwin", AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("RadioTwin project") { Patterns = ["*.rtwin.json", "*.json"] }]
-        });
-        if (files.Count == 0) return;
-        try { await using var stream=await files[0].OpenReadAsync();_state.ApplyProject(await _projects.LoadAsync(stream)); ResetViews(); Navigate("system"); }
+            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            if (storage is null) throw new PlatformNotSupportedException("Файловый диалог недоступен.");
+            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Открыть проект RadioTwin",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("RadioTwin project")
+                    {
+                        Patterns = ["*.rtwin.json", "*.json"],
+                        MimeTypes = ["application/json"]
+                    }
+                ]
+            });
+            if (files.Count == 0) return;
+            await using var stream = await files[0].OpenReadAsync();
+            _state.ApplyProject(await _projects.LoadAsync(stream));
+            ResetViews();
+            Navigate("system");
+        }
         catch (Exception ex) { _state.Status = "Ошибка открытия: " + ex.Message; }
     }
 
     private async void Save_Click(object? sender, RoutedEventArgs e)
     {
-        var storage=TopLevel.GetTopLevel(this)?.StorageProvider;
-        if(storage is null)return;
-        var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+        try
         {
-            Title = "Сохранить проект RadioTwin", SuggestedFileName = "project.rtwin.json",
-            FileTypeChoices = [new FilePickerFileType("RadioTwin project") { Patterns = ["*.rtwin.json"] }]
-        });
-        if (file is null) return;
-        try { await using var stream=await file.OpenWriteAsync();await _projects.SaveAsync(_state.CreateProject(),stream); _state.Status = "Проект сохранён"; }
+            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            if (storage is null) throw new PlatformNotSupportedException("Файловый диалог недоступен.");
+            var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Сохранить проект RadioTwin",
+                SuggestedFileName = "project.rtwin.json",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("RadioTwin project")
+                    {
+                        Patterns = ["*.rtwin.json"],
+                        MimeTypes = ["application/json"]
+                    }
+                ]
+            });
+            if (file is null) return;
+            await using var stream = await file.OpenWriteAsync();
+            await _projects.SaveAsync(_state.CreateProject(), stream);
+            _state.Status = "Проект сохранён";
+        }
         catch (Exception ex) { _state.Status = "Ошибка сохранения: " + ex.Message; }
     }
 

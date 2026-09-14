@@ -72,7 +72,7 @@ public sealed class StepFacetedExportService
         }
         public string Build()
         {
-            var sb=new StringBuilder("ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('RadioTwin faceted B-Rep assembly'),'2;1');\nFILE_NAME('RadioTwin.step','");sb.Append(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss",CultureInfo.InvariantCulture));sb.Append("',('RadioTwin'),('RadioTwin'),'RadioTwin 0.20','RadioTwin','');\nFILE_SCHEMA(('CONFIG_CONTROL_DESIGN'));\nENDSEC;\nDATA;\n");
+            var sb=new StringBuilder("ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('RadioTwin faceted B-Rep assembly'),'2;1');\nFILE_NAME('RadioTwin.step','");sb.Append(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss",CultureInfo.InvariantCulture));sb.Append("',('RadioTwin'),('RadioTwin'),'RadioTwin 0.21.1','RadioTwin','');\nFILE_SCHEMA(('CONFIG_CONTROL_DESIGN'));\nENDSEC;\nDATA;\n");
             for(var i=0;i<_data.Count;i++)sb.Append('#').Append(i+1).Append('=').Append(_data[i]).AppendLine(";");
             sb.AppendLine("ENDSEC;\nEND-ISO-10303-21;");return sb.ToString();
         }
