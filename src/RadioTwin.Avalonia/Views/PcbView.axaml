@@ -1,0 +1,123 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RadioTwin.Avalonia.Views.PcbView"
+             x:Name="EditorRoot" Focusable="True" KeyDown="Editor_KeyDown">
+  <Grid ColumnDefinitions="260,*,310" Margin="18">
+    <Border Classes="card" Margin="0,0,8,0" Padding="14">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="8">
+          <TextBlock Text="PCB-редактор" FontSize="18" FontWeight="SemiBold"/>
+          <TextBlock Text="Ручная разводка и подготовка производства" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
+
+          <TextBlock Text="ИНСТРУМЕНТ" Classes="muted" FontSize="10"/>
+          <UniformGrid Columns="2" Rows="2">
+            <Button x:Name="SelectToolButton" Content="↖  Выбор" Click="SelectTool_Click" Margin="0,0,4,4"/>
+            <Button x:Name="RouteToolButton" Content="⌁  Дорожка" Click="RouteTool_Click" Margin="4,0,0,4"/>
+            <Button x:Name="ViaToolButton" Content="⊙  Via" Click="ViaTool_Click" Margin="0,4,4,0"/>
+            <Button x:Name="ZoneToolButton" Content="▧  Зона" Click="ZoneTool_Click" Margin="4,4,0,0"/>
+          </UniformGrid>
+          <TextBlock x:Name="ToolStatus" Text="Выбор: перетащите footprint" Foreground="#42D9B7" FontSize="11" TextWrapping="Wrap"/>
+
+          <Separator Margin="0,5"/>
+          <TextBlock Text="ПАРАМЕТРЫ" Classes="muted" FontSize="10"/>
+          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <StackPanel><TextBlock Text="Активный слой" Classes="muted" FontSize="10"/><ComboBox x:Name="LayerBox" SelectionChanged="LayerBox_SelectionChanged"/></StackPanel>
+            <StackPanel Grid.Column="1"><TextBlock Text="Сетка, мм" Classes="muted" FontSize="10"/><ComboBox x:Name="GridBox" SelectedIndex="1"><ComboBoxItem Content="0.25"/><ComboBoxItem Content="0.50"/><ComboBoxItem Content="1.00"/><ComboBoxItem Content="2.50"/></ComboBox></StackPanel>
+            <StackPanel Grid.Row="1"><TextBlock Text="Дорожка, мм" Classes="muted" FontSize="10"/><TextBox x:Name="TrackWidthBox" Text="0.25"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="1"><TextBlock Text="Цепь" Classes="muted" FontSize="10"/><TextBox x:Name="NetNameBox" Text="GND"/></StackPanel>
+            <StackPanel Grid.Row="2"><TextBlock Text="Via Ø, мм" Classes="muted" FontSize="10"/><TextBox x:Name="ViaDiameterBox" Text="0.80"/></StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="1"><TextBlock Text="Сверло, мм" Classes="muted" FontSize="10"/><TextBox x:Name="ViaDrillBox" Text="0.40"/></StackPanel>
+            <StackPanel Grid.Row="3"><TextBlock Text="Зазор зоны, мм" Classes="muted" FontSize="10"/><TextBox x:Name="ZoneClearanceBox" Text="0.25"/></StackPanel>
+            <CheckBox x:Name="ShowAllLayersBox" Grid.Row="3" Grid.Column="1" Content="Все слои" IsChecked="True" VerticalAlignment="Bottom" Click="ShowLayers_Click"/>
+          </Grid>
+
+          <CheckBox x:Name="PushAndShoveBox" Content="Push &amp; Shove / обход препятствий" IsChecked="True"/>
+          <CheckBox x:Name="DifferentialPairBox" Content="Дифференциальная пара"/>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <StackPanel><TextBlock Text="Отрицательная цепь" Classes="muted" FontSize="10"/><TextBox x:Name="NegativeNetBox" Text="USB_D-"/></StackPanel>
+            <StackPanel Grid.Column="1"><TextBlock Text="Gap, мм" Classes="muted" FontSize="10"/><TextBox x:Name="PairGapBox" Text="0.20"/></StackPanel>
+          </Grid>
+
+          <Separator Margin="0,5"/>
+          <TextBlock Text="CONSTRAINT MANAGER" Classes="muted" FontSize="10"/>
+          <ComboBox x:Name="RuleClassBox" AutomationProperties.Name="Класс цепи" SelectionChanged="RuleClass_SelectionChanged"/>
+          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="5">
+            <StackPanel><TextBlock Text="Рабочая ширина" Classes="muted" FontSize="9"/><TextBox x:Name="RuleWidthBox"/></StackPanel>
+            <StackPanel Grid.Column="1"><TextBlock Text="Минимальная" Classes="muted" FontSize="9"/><TextBox x:Name="RuleMinWidthBox"/></StackPanel>
+            <StackPanel Grid.Row="1"><TextBlock Text="Clearance" Classes="muted" FontSize="9"/><TextBox x:Name="RuleClearanceBox"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="1"><TextBlock Text="Via Ø" Classes="muted" FontSize="9"/><TextBox x:Name="RuleViaBox"/></StackPanel>
+            <StackPanel Grid.Row="2"><TextBlock Text="Сверло via" Classes="muted" FontSize="9"/><TextBox x:Name="RuleDrillBox"/></StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="1"><TextBlock Text="Diff gap" Classes="muted" FontSize="9"/><TextBox x:Name="RuleDiffGapBox"/></StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8"><Button Content="Применить класс" Click="ApplyRule_Click"/><Button Grid.Column="1" Content="Назначить цепи" Click="AssignNetClass_Click"/></Grid>
+          <TextBlock x:Name="RuleStatus" Text="Цепь использует класс Default" Classes="muted" FontSize="10" TextWrapping="Wrap"/>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,4,0,0">
+            <Button Content="↶ Отменить" Click="Undo_Click"/>
+            <Button Grid.Column="1" Content="↷ Повторить" Click="Redo_Click"/>
+          </Grid>
+          <Button Content="Завершить текущий объект" Click="FinishRoute_Click"/>
+          <Separator Margin="0,5"/>
+          <Button Content="Синхронизировать со схемой" Classes="accent" Click="Generate_Click"/>
+          <Button Content="Автотрасса MVP" Click="AutoRoute_Click"/>
+          <Button Content="Проверить DRC" Click="Drc_Click"/>
+          <Button Content="Экспорт Gerber / Excellon" Click="Export_Click"/>
+          <Separator Margin="0,5"/>
+          <TextBlock Text="ПЛАТА" Classes="muted" FontSize="10"/>
+          <TextBlock x:Name="BoardSizeText" FontSize="13"/>
+          <TextBlock x:Name="PcbSummaryText" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+          <TextBlock x:Name="ConnectivityStatus" Foreground="#42D9B7" FontSize="11" TextWrapping="Wrap"/>
+          <Separator Margin="0,5"/>
+          <TextBlock Text="МНОГОСЛОЙНЫЙ STACKUP" Classes="muted" FontSize="10"/>
+          <TextBlock x:Name="StackupSummary" Foreground="#42D9B7" FontSize="11"/>
+          <ListBox x:Name="StackupList" Height="118" Background="#091521" BorderBrush="#203349"/>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8"><Button Content="+ Внутренний слой" Click="AddLayer_Click"/><Button Grid.Column="1" Content="− Удалить" Click="RemoveLayer_Click"/></Grid>
+          <Separator Margin="0,5"/>
+          <TextBlock Text="ВНЕШНИЙ CAM / DFM" Classes="muted" FontSize="10"/>
+          <TextBox x:Name="CamPathBox" PlaceholderText="Путь к CAM/DFM executable"/>
+          <Button Content="Выбрать ядро…" Click="PickCam_Click"/>
+          <TextBox x:Name="CamArgumentsBox" Text="&quot;{gerberZip}&quot;" PlaceholderText="Аргументы; доступен {gerberZip}"/>
+          <Button Content="Запустить CAM/DFM-проверку" Classes="accent" Click="RunCam_Click"/>
+          <TextBlock x:Name="CamStatus" Text="Ядро не настроено" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+          <TextBox x:Name="CamOutput" Height="90" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"/>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <Border Grid.Column="1" Classes="card" Margin="8" Padding="12">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel><TextBlock Text="Редактор печатной платы" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="ЛКМ — действие · ПКМ / Esc — завершить или отменить" Classes="muted" FontSize="10"/></StackPanel>
+          <Border Grid.Column="1" Background="#14273A" CornerRadius="6" Padding="10,5"><TextBlock x:Name="LayerBadge" Text="F.Cu · верхний слой" Foreground="#FF6577" FontWeight="SemiBold" FontSize="11"/></Border>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,9,0,0">
+          <TextBlock x:Name="CoordinateText" Text="X —  Y —" Classes="muted" FontSize="11"/>
+          <TextBlock Grid.Column="1" Text="● F.Cu   ● B.Cu   ┄ ratsnest" Foreground="#8FA3BA" FontSize="10"/>
+        </Grid>
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+          <Canvas x:Name="PcbCanvas" AutomationProperties.Name="PCB-холст" Width="1000" Height="700" Background="#071019"
+                  Focusable="True" PointerPressed="Canvas_PointerPressed" PointerMoved="Canvas_PointerMoved" PointerReleased="Canvas_PointerReleased"/>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Border Grid.Column="2" Classes="card" Margin="8,0,0,0" Padding="14">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*">
+        <TextBlock Text="Инспектор и DRC" FontSize="17" FontWeight="SemiBold"/>
+        <Border Grid.Row="1" Background="#12202F" CornerRadius="8" Padding="10" Margin="0,9,0,8">
+          <StackPanel Spacing="4"><TextBlock Text="ВЫБРАНО" Classes="muted" FontSize="9"/><TextBlock x:Name="SelectedTitle" Text="Ничего" FontWeight="SemiBold"/><TextBlock x:Name="SelectedDetails" Text="Выберите объект на плате" Classes="muted" FontSize="11" TextWrapping="Wrap"/></StackPanel>
+        </Border>
+        <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="8">
+          <Button Content="Повернуть 90°" Click="Rotate_Click"/>
+          <Button Grid.Column="1" Content="Удалить" Click="Delete_Click"/>
+        </Grid>
+        <Button Grid.Row="3" Content="Перенести на другой слой" Click="MoveLayer_Click" Margin="0,7,0,0"/>
+        <Button Grid.Row="4" x:Name="CrossProbeButton" Content="Найти компонент на схеме" Click="CrossProbeToSchematic_Click" IsEnabled="False" Margin="0,7,0,0"/>
+        <StackPanel Grid.Row="5" Margin="0,12,0,8"><TextBlock Text="ПРОВЕРКА В РЕАЛЬНОМ ВРЕМЕНИ" Classes="muted" FontSize="9"/><TextBlock x:Name="DrcStatus" Text="DRC запускается…" FontWeight="SemiBold" Margin="0,3,0,0"/></StackPanel>
+        <ListBox Grid.Row="6" x:Name="IssueList" Background="Transparent" BorderThickness="0" SelectionChanged="IssueList_SelectionChanged">
+          <ListBox.ItemTemplate><DataTemplate><Border Background="#12202F" CornerRadius="8" Padding="10" Margin="0,0,0,7"><StackPanel><Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Severity}" Foreground="#F0B35A" FontWeight="Bold" FontSize="10"/><TextBlock Grid.Column="1" Text="{Binding Code}" HorizontalAlignment="Right" Classes="muted" FontSize="10"/></Grid><TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="11" Margin="0,5,0,0"/></StackPanel></Border></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

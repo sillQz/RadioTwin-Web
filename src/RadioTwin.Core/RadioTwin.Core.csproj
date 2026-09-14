@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>RadioTwin.Core</AssemblyName>
+    <RootNamespace>RadioTwin</RootNamespace>
+    <Version>0.21.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\RadioTwin\Models\**\*.cs" Link="Models\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\RadioTwin\Services\*.cs" Exclude="..\RadioTwin\Services\UiOwner.cs" Link="Services\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

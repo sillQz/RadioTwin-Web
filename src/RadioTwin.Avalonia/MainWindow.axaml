@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="RadioTwin.Avalonia.MainView"
+        Background="#071019" MinWidth="1180" MinHeight="700">
+  <Grid RowDefinitions="68,*,34" ColumnDefinitions="224,*">
+    <Border Grid.Row="0" Grid.ColumnSpan="2" Background="#0B1723" BorderBrush="#203349" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="224,*,Auto" Margin="20,0">
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="RadioTwin" FontSize="21" FontWeight="Bold" />
+          <TextBlock Text="AVALONIA · 0.21 · DESKTOP / WEB" Classes="muted" FontSize="10" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock Text="{Binding ProjectName}" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Единый проект · схема → PCB → 3D → испытания" Classes="muted" FontSize="11" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="Открыть" Click="Open_Click" />
+          <Button Content="Сохранить" Click="Save_Click" />
+          <Button Content="▶ Рассчитать" Classes="accent" Click="Run_Click" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Background="#09131E" BorderBrush="#203349" BorderThickness="0,0,1,0" Padding="12,16">
+      <Grid RowDefinitions="*,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Text="РАБОЧИЕ ПРОСТРАНСТВА" Classes="muted" FontSize="10" FontWeight="Bold" Margin="10,0,0,8" />
+          <Button Content="◫  Система" Classes="nav" Tag="system" Click="Navigate_Click" />
+          <Button Content="⌁  Схемотехника" Classes="nav" Tag="schematic" Click="Navigate_Click" />
+          <Button Content="▦  PCB" Classes="nav" Tag="pcb" Click="Navigate_Click" />
+          <Button Content="⌁  RF / СВЧ" Classes="nav" Tag="rf" Click="Navigate_Click" />
+          <Button Content="◇  3D-сборка" Classes="nav" Tag="3d" Click="Navigate_Click" />
+          <Button Content="∿  Анализ" Classes="nav" Tag="analysis" Click="Navigate_Click" />
+          <Button Content="◈  Мультифизика" Classes="nav" Tag="solvers" Click="Navigate_Click" />
+          <Button Content="✓  Испытательный стенд" Classes="nav" Tag="testbench" Click="Navigate_Click" />
+        </StackPanel>
+        <Border Grid.Row="1" Classes="card" Padding="12" Margin="0,10,0,0">
+          <StackPanel Spacing="4">
+            <TextBlock Text="ИНЖЕНЕРНОЕ ЯДРО" FontSize="9" Classes="muted" />
+            <TextBlock x:Name="EngineLine1" Text="ngspice · KiCad · STEP" FontSize="11" />
+            <TextBlock x:Name="EngineLine2" Text="Gerber · FEA · RF" FontSize="11" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+
+    <ContentControl x:Name="WorkspaceHost" Grid.Row="1" Grid.Column="1" />
+
+    <Border Grid.Row="2" Grid.ColumnSpan="2" Background="#0B1723" BorderBrush="#203349" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,0">
+        <TextBlock Text="● AVALONIA" Foreground="#42D9B7" FontSize="10" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="18,0" />
+        <TextBlock x:Name="RuntimeText" Grid.Column="2" Text="CORE 0.21 · net8.0" Classes="muted" FontSize="10" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

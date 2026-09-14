@@ -1,0 +1,24 @@
+<Window x:Class="RadioTwin.CatalogBrowserWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Онлайн-каталоги компонентов" Width="1050" Height="680" WindowStartupLocation="CenterOwner" Background="#0B1018" Foreground="#EAF1FB" FontFamily="Segoe UI" FontSize="12">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}"><Setter Property="Foreground" Value="#EAF1FB"/><Setter Property="Background" Value="#151F2E"/><Setter Property="BorderBrush" Value="#30415A"/><Setter Property="Padding" Value="11,7"/><Setter Property="Cursor" Value="Hand"/></Style>
+        <Style TargetType="TextBox"><Setter Property="Background" Value="#0D1520"/><Setter Property="Foreground" Value="#EAF1FB"/><Setter Property="BorderBrush" Value="#253248"/><Setter Property="Padding" Value="8,6"/><Setter Property="CaretBrush" Value="#42D9B7"/></Style>
+        <Style TargetType="PasswordBox"><Setter Property="Background" Value="#0D1520"/><Setter Property="Foreground" Value="#EAF1FB"/><Setter Property="BorderBrush" Value="#253248"/><Setter Property="Padding" Value="8,6"/></Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource ModernComboBoxStyle}"><Setter Property="Background" Value="#151F2E"/><Setter Property="Foreground" Value="#EAF1FB"/><Setter Property="Padding" Value="7"/></Style>
+    </Window.Resources>
+    <Grid Margin="18"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="КАТАЛОГИ ПОСТАВЩИКОВ" Foreground="#42D9B7" FontWeight="Bold" FontSize="9"/><TextBlock Text="Поиск реальных электронных компонентов" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Ключи используются только для текущего запроса и не сохраняются." Foreground="#8292AA" Margin="0,5,0,0"/></StackPanel><ComboBox Grid.Column="1" x:Name="ProviderBox" SelectionChanged="Provider_Changed" VerticalAlignment="Center"><ComboBoxItem Content="Mouser Search API" IsSelected="True"/><ComboBoxItem Content="DigiKey Product Information V4"/></ComboBox></Grid>
+        <Border Grid.Row="1" Background="#111925" BorderBrush="#253248" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,15,0,12">
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/><ColumnDefinition Width="220"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,9,0"><TextBlock Text="Запрос или MPN" Foreground="#9DAEC3" FontSize="9"/><TextBox x:Name="QueryBox" Text="2N3904" Margin="0,4,0,0"/></StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,9,0"><TextBlock x:Name="KeyLabel" Text="Mouser API key" Foreground="#9DAEC3" FontSize="9"/><PasswordBox x:Name="KeyBox" Margin="0,4,0,0"/></StackPanel>
+                <StackPanel Grid.Column="2" x:Name="TokenPanel" Visibility="Collapsed" Margin="0,0,9,0"><TextBlock Text="DigiKey OAuth token" Foreground="#9DAEC3" FontSize="9"/><PasswordBox x:Name="TokenBox" Margin="0,4,0,0"/></StackPanel>
+                <Button Grid.Column="3" x:Name="SearchButton" Content="Найти" Click="Search_Click" Background="#42D9B7" BorderBrush="#42D9B7" Foreground="#061611" FontWeight="SemiBold" VerticalAlignment="Bottom"/>
+            </Grid>
+        </Border>
+        <DataGrid Grid.Row="2" x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Background="#0D1520" Foreground="#EAF1FB" BorderBrush="#253248" GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="#0D1520" AlternatingRowBackground="#111A27" SelectionChanged="Result_Changed">
+            <DataGrid.Columns><DataGridTextColumn Header="Производитель" Binding="{Binding Manufacturer}" Width="130"/><DataGridTextColumn Header="MPN" Binding="{Binding PartNumber}" Width="150"/><DataGridTextColumn Header="Описание" Binding="{Binding Description}" Width="*"/><DataGridTextColumn Header="Категория" Binding="{Binding Category}" Width="150"/><DataGridTextColumn Header="Наличие" Binding="{Binding Availability}" Width="100"/><DataGridTextColumn Header="Цена" Binding="{Binding Price}" Width="80"/></DataGrid.Columns>
+        </DataGrid>
+        <Grid Grid.Row="3" Margin="0,12,0,0"><TextBlock x:Name="StatusText" Text="Введите API-ключ и выполните поиск" Foreground="#8292AA" VerticalAlignment="Center"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="Отмена" Click="Cancel_Click" Margin="0,0,8,0"/><Button x:Name="AddButton" Content="Добавить в библиотеку" Click="Add_Click" IsEnabled="False" Background="#2F91FF" BorderBrush="#2F91FF"/></StackPanel></Grid>
+    </Grid>
+</Window>

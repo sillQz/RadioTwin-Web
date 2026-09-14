@@ -1,0 +1,6 @@
+bin/
+obj/
+.vs/
+.dotnet-home/
+.nuget/
+*.user

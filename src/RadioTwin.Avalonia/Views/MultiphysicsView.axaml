@@ -1,0 +1,147 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:RadioTwin.Avalonia.Controls"
+             x:Class="RadioTwin.Avalonia.Views.MultiphysicsView">
+  <Grid ColumnDefinitions="296,*,336" Margin="12">
+    <Border Classes="card" Margin="0,0,6,0" Padding="12">
+      <Grid RowDefinitions="Auto,*">
+        <StackPanel>
+          <TextBlock Text="MULTIPHYSICS STUDY" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+          <TextBlock Text="Постановка задачи" FontSize="18" FontWeight="SemiBold" Margin="0,3,0,4"/>
+          <TextBlock Text="Электрика ↔ тепло ↔ поток ↔ механика ↔ EMC" Classes="muted" FontSize="10"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+          <StackPanel Spacing="8" Margin="0,0,4,8">
+            <TextBlock Text="ГОТОВЫЙ РЕЖИМ" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold"/>
+            <ComboBox x:Name="PresetBox" AutomationProperties.Name="Сценарий мультифизики"/>
+            <Button Content="Применить сценарий" Click="ApplyPreset_Click"/>
+            <TextBlock Text="ИССЛЕДОВАНИЕ" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold" Margin="0,7,0,0"/>
+            <TextBox x:Name="StudyNameBox" PlaceholderText="Название исследования"/>
+            <WrapPanel ItemWidth="132">
+              <CheckBox x:Name="ElectricalBox" Content="Электрика" IsChecked="True"/>
+              <CheckBox x:Name="ThermalBox" Content="Тепло" IsChecked="True"/>
+              <CheckBox x:Name="FluidBox" Content="Поток" IsChecked="True"/>
+              <CheckBox x:Name="StructuralBox" Content="Механика" IsChecked="True"/>
+              <CheckBox x:Name="EmcBox" Content="RF / EMC" IsChecked="True"/>
+            </WrapPanel>
+            <TextBlock Text="СЕТКА И СОПРЯЖЕНИЕ" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold" Margin="0,7,0,0"/>
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="6">
+              <StackPanel><TextBlock Text="Узлы X" Classes="muted" FontSize="9"/><TextBox x:Name="MeshColumnsBox"/></StackPanel>
+              <StackPanel Grid.Column="1"><TextBlock Text="Узлы Y" Classes="muted" FontSize="9"/><TextBox x:Name="MeshRowsBox"/></StackPanel>
+              <StackPanel Grid.Row="1"><TextBlock Text="Итераций" Classes="muted" FontSize="9"/><TextBox x:Name="IterationsBox"/></StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="1"><TextBlock Text="Допуск, °C" Classes="muted" FontSize="9"/><TextBox x:Name="ToleranceBox"/></StackPanel>
+            </Grid>
+            <CheckBox x:Name="TransientBox" Content="Переходный процесс" Click="Transient_Click"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+              <StackPanel><TextBlock Text="Длительность, с" Classes="muted" FontSize="9"/><TextBox x:Name="DurationBox"/></StackPanel>
+              <StackPanel Grid.Column="1"><TextBlock Text="Шаг времени, с" Classes="muted" FontSize="9"/><TextBox x:Name="TimeStepBox"/></StackPanel>
+            </Grid>
+            <TextBlock Text="СВЯЗАННЫЕ ПАРАМЕТРЫ" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold" Margin="0,7,0,0"/>
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="6" RowSpacing="6">
+              <StackPanel><TextBlock Text="Обдув, м/с" Classes="muted" FontSize="9"/><TextBox x:Name="AirVelocityBox"/></StackPanel>
+              <StackPanel Grid.Column="1"><TextBlock Text="Давление, Па" Classes="muted" FontSize="9"/><TextBox x:Name="PressureBox"/></StackPanel>
+              <StackPanel Grid.Row="1"><TextBlock Text="Ускорение, g" Classes="muted" FontSize="9"/><TextBox x:Name="AccelerationBox"/></StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="1"><TextBlock Text="Вибрация, Гц" Classes="muted" FontSize="9"/><TextBox x:Name="VibrationBox"/></StackPanel>
+              <StackPanel Grid.Row="2"><TextBlock Text="EMC, МГц" Classes="muted" FontSize="9"/><TextBox x:Name="EmcFrequencyBox"/></StackPanel>
+              <StackPanel Grid.Row="2" Grid.Column="1"><TextBlock Text="Лимит, dBµV/m" Classes="muted" FontSize="9"/><TextBox x:Name="EmcLimitBox"/></StackPanel>
+            </Grid>
+            <CheckBox x:Name="CalibrationBox" Content="Использовать стендовую калибровку"/>
+            <Button x:Name="RunButton" Content="▶ Запустить связанный расчёт" Classes="accent" Click="Run_Click" Margin="0,7,0,0"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+              <Button Content="Открыть PCB" Click="OpenPcb_Click"/>
+              <Button Grid.Column="1" Content="Результат в 3D" Click="Open3D_Click"/>
+            </Grid>
+            <TextBlock x:Name="InputStatusText" Text="Параметры связаны с текущими схемой, PCB, корпусом и сценариями." Classes="muted" TextWrapping="Wrap" FontSize="9"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Border Grid.Column="1" Classes="card" Margin="6" Padding="10">
+      <Grid RowDefinitions="Auto,*,138,Auto">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Text="СВЯЗАННОЕ ПОЛЕ" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock x:Name="RunSummaryText" Text="Задайте режим и запустите расчёт" Classes="muted" FontSize="10" Margin="0,3,0,0"/>
+          </StackPanel>
+          <ComboBox Grid.Column="1" x:Name="FieldBox" Width="230" SelectionChanged="Field_SelectionChanged"/>
+        </Grid>
+        <controls:MultiphysicsFieldView x:Name="FieldView" Grid.Row="1" Margin="0,9,0,7" MinHeight="360"/>
+        <Border Grid.Row="2" Background="#09131D" BorderBrush="#203349" BorderThickness="1" CornerRadius="8" Padding="8">
+          <Grid RowDefinitions="Auto,*">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Сходимость сопряжения · log10 невязки" Foreground="#BFD0DF" FontSize="10"/>
+              <TextBlock Grid.Column="1" x:Name="ConvergenceText" Text="—" Classes="muted" FontSize="9"/>
+            </Grid>
+            <controls:MultiphysicsConvergenceView x:Name="ConvergenceView" Grid.Row="1" Margin="0,5,0,0"/>
+          </Grid>
+        </Border>
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="2,7,2,0">
+          <TextBlock x:Name="ProbeText" Text="Наведите курсор на поле для локального измерения" Classes="muted" FontSize="10"/>
+          <TextBlock Grid.Column="1" Text="FDM / reduced-order coupling" Foreground="#5FB9D4" FontSize="9"/>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <Border Grid.Column="2" Classes="card" Margin="6,0,0,0" Padding="10">
+      <TabControl>
+        <TabItem Header="Результаты">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="8" Margin="0,10,4,8">
+              <Border x:Name="StatusCard" Background="#10263A" CornerRadius="9" Padding="12">
+                <StackPanel>
+                  <TextBlock x:Name="StatusText" Text="НЕ РАССЧИТАНО" Foreground="#8FA3BA" FontSize="18" FontWeight="Bold"/>
+                  <TextBlock x:Name="ExplanationText" Text="Запустите исследование" Classes="muted" TextWrapping="Wrap" FontSize="10" Margin="0,5,0,0"/>
+                </StackPanel>
+              </Border>
+              <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="7" RowSpacing="7">
+                <Border Background="#0A1520" CornerRadius="7" Padding="9"><StackPanel><TextBlock Text="ПИТАНИЕ" Classes="muted" FontSize="8"/><TextBlock x:Name="VoltageText" Text="— В" FontSize="17"/></StackPanel></Border>
+                <Border Grid.Column="1" Background="#0A1520" CornerRadius="7" Padding="9"><StackPanel><TextBlock Text="МОЩНОСТЬ" Classes="muted" FontSize="8"/><TextBlock x:Name="PowerText" Text="— Вт" FontSize="17"/></StackPanel></Border>
+                <Border Grid.Row="1" Background="#0A1520" CornerRadius="7" Padding="9"><StackPanel><TextBlock Text="HOTSPOT" Classes="muted" FontSize="8"/><TextBlock x:Name="TemperatureText" Text="— °C" FontSize="17"/></StackPanel></Border>
+                <Border Grid.Row="1" Grid.Column="1" Background="#0A1520" CornerRadius="7" Padding="9"><StackPanel><TextBlock Text="ПОТОК" Classes="muted" FontSize="8"/><TextBlock x:Name="VelocityText" Text="— м/с" FontSize="17"/></StackPanel></Border>
+                <Border Grid.Row="2" Background="#0A1520" CornerRadius="7" Padding="9"><StackPanel><TextBlock Text="ДЕФОРМАЦИЯ" Classes="muted" FontSize="8"/><TextBlock x:Name="DisplacementText" Text="— мм" FontSize="17"/></StackPanel></Border>
+                <Border Grid.Row="2" Grid.Column="1" Background="#0A1520" CornerRadius="7" Padding="9"><StackPanel><TextBlock Text="НАПРЯЖЕНИЕ" Classes="muted" FontSize="8"/><TextBlock x:Name="StressText" Text="— МПа" FontSize="17"/></StackPanel></Border>
+                <Border Grid.Row="3" Background="#0A1520" CornerRadius="7" Padding="9"><StackPanel><TextBlock Text="ЭКРАНИРОВАНИЕ" Classes="muted" FontSize="8"/><TextBlock x:Name="ShieldingText" Text="— dB" FontSize="17"/></StackPanel></Border>
+                <Border Grid.Row="3" Grid.Column="1" Background="#0A1520" CornerRadius="7" Padding="9"><StackPanel><TextBlock Text="EMC ЗАПАС" Classes="muted" FontSize="8"/><TextBlock x:Name="EmcMarginText" Text="— dB" FontSize="17"/></StackPanel></Border>
+                <Border Grid.Row="4" Background="#0A1520" CornerRadius="7" Padding="9"><StackPanel><TextBlock Text="СВЯЗАННЫЙ SNR" Classes="muted" FontSize="8"/><TextBlock x:Name="SnrText" Text="— dB" FontSize="17"/></StackPanel></Border>
+                <Border Grid.Row="4" Grid.Column="1" Background="#0A1520" CornerRadius="7" Padding="9"><StackPanel><TextBlock Text="BER" Classes="muted" FontSize="8"/><TextBlock x:Name="BerText" Text="—" FontSize="17"/></StackPanel></Border>
+              </Grid>
+              <TextBlock Text="ДОВЕРИЕ К РЕЗУЛЬТАТУ" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold" Margin="0,5,0,0"/>
+              <ProgressBar x:Name="ConfidenceBar" Minimum="0" Maximum="100" Height="9" Foreground="#42D9B7"/>
+              <TextBlock x:Name="ConfidenceText" Text="Нет расчёта" TextWrapping="Wrap" Classes="muted" FontSize="9"/>
+              <TextBlock Text="КОМПОНЕНТЫ" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold" Margin="0,5,0,0"/>
+              <ListBox x:Name="ComponentList" MinHeight="120" Background="#08131D" BorderBrush="#203449"/>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Граничные условия">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="8" Margin="0,10,4,8">
+              <TextBlock Text="ГРАНИЦЫ И НАГРУЗКИ" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+              <TextBlock Text="Условия участвуют в следующем связанном расчёте и сохраняются в проекте." Classes="muted" TextWrapping="Wrap" FontSize="10"/>
+              <ComboBox x:Name="BoundaryKindBox"/>
+              <TextBox x:Name="BoundaryNameBox" PlaceholderText="Название условия"/>
+              <TextBox x:Name="BoundaryRegionBox" Text="Корпус" PlaceholderText="Грань / область"/>
+              <Grid ColumnDefinitions="*,100" ColumnSpacing="6">
+                <TextBox x:Name="BoundaryValueBox" Text="0" PlaceholderText="Значение"/>
+                <TextBox Grid.Column="1" x:Name="BoundaryUnitBox" PlaceholderText="Ед."/>
+              </Grid>
+              <Button Content="+ Добавить условие" Classes="accent" Click="AddBoundary_Click"/>
+              <ListBox x:Name="BoundaryList" MinHeight="260" Background="#08131D" BorderBrush="#203449"/>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                <Button Content="Вкл / выкл" Click="ToggleBoundary_Click"/>
+                <Button Grid.Column="1" Content="Удалить" Click="DeleteBoundary_Click"/>
+              </Grid>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="История">
+          <Grid RowDefinitions="Auto,*" Margin="0,10,4,8">
+            <TextBlock Text="ПЕРЕХОДНЫЙ ПРОЦЕСС" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+            <ListBox Grid.Row="1" x:Name="TimelineList" Margin="0,8,0,0" Background="#08131D" BorderBrush="#203449"/>
+          </Grid>
+        </TabItem>
+      </TabControl>
+    </Border>
+  </Grid>
+</UserControl>

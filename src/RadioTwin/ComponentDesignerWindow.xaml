@@ -1,0 +1,30 @@
+<Window x:Class="RadioTwin.ComponentDesignerWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Конструктор компонента" Width="780" Height="670" WindowStartupLocation="CenterOwner" Background="#09111B" Foreground="#EAF1FB" FontFamily="Segoe UI Variable Text, Segoe UI">
+    <Window.Resources>
+        <Style TargetType="TextBox"><Setter Property="Background" Value="#0C1622"/><Setter Property="Foreground" Value="#EAF1FB"/><Setter Property="BorderBrush" Value="#29384E"/><Setter Property="Padding" Value="9,7"/><Setter Property="Margin" Value="0,4,12,12"/></Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource ModernComboBoxStyle}"><Setter Property="Background" Value="#0C1622"/><Setter Property="Foreground" Value="#EAF1FB"/><Setter Property="BorderBrush" Value="#29384E"/><Setter Property="Padding" Value="7,5"/><Setter Property="Margin" Value="0,4,12,12"/></Style>
+        <Style TargetType="TextBlock" x:Key="Label"><Setter Property="Foreground" Value="#91A1B7"/><Setter Property="FontSize" Value="11"/></Style>
+    </Window.Resources>
+    <Grid Margin="22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,18"><TextBlock Text="Новый настраиваемый компонент" FontSize="25" FontWeight="SemiBold"/><TextBlock Text="Описание, выводы, посадочное место и SPICE-модель будут сохранены в проекте." Foreground="#91A1B7" Margin="0,5,0,0"/></StackPanel>
+        <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+            <StackPanel><TextBlock Text="Название" Style="{StaticResource Label}"/><TextBox x:Name="NameBox" Text="Новый компонент"/></StackPanel>
+            <StackPanel Grid.Column="1"><TextBlock Text="Категория" Style="{StaticResource Label}"/><TextBox x:Name="CategoryBox" Text="Пользовательские"/></StackPanel>
+            <StackPanel Grid.Column="2"><TextBlock Text="Обозначение" Style="{StaticResource Label}"/><TextBox x:Name="PrefixBox" Text="X"/></StackPanel>
+            <StackPanel Grid.Row="1"><TextBlock Text="Тип символа" Style="{StaticResource Label}"/><ComboBox x:Name="KindBox"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="1"><TextBlock Text="Значение по умолчанию" Style="{StaticResource Label}"/><TextBox x:Name="ValueBox"/></StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="2"><TextBlock Text="Посадочное место" Style="{StaticResource Label}"/><TextBox x:Name="FootprintBox" Text="Package_SO:SOT-23"/></StackPanel>
+            <StackPanel Grid.Row="2"><TextBlock Text="Производитель" Style="{StaticResource Label}"/><TextBox x:Name="ManufacturerBox"/></StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="1"><TextBlock Text="Артикул MPN" Style="{StaticResource Label}"/><TextBox x:Name="MpnBox"/></StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="2"><TextBlock Text="SPICE-модель / префикс" Style="{StaticResource Label}"/><TextBox x:Name="SpiceBox" Text="X"/></StackPanel>
+        </Grid>
+        <Border Grid.Row="2" Background="#101A28" BorderBrush="#243248" BorderThickness="1" CornerRadius="12" Padding="14">
+            <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Grid><TextBlock Text="Выводы компонента" FontSize="15" FontWeight="SemiBold"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="＋ Добавить" Click="AddPin_Click" Margin="0,0,7,0"/><Button Content="Удалить" Click="RemovePin_Click"/></StackPanel></Grid>
+                <DataGrid Grid.Row="1" x:Name="PinsGrid" Margin="0,12,0,0" AutoGenerateColumns="False" CanUserAddRows="False" Background="#0B141F" Foreground="#EAF1FB" BorderBrush="#29384E" GridLinesVisibility="Horizontal" RowBackground="#0F1926" AlternatingRowBackground="#111E2D">
+                    <DataGrid.Columns><DataGridTextColumn Header="№" Binding="{Binding Number}" Width="70"/><DataGridTextColumn Header="Имя" Binding="{Binding Name}" Width="*"/><DataGridComboBoxColumn Header="Электрический тип" SelectedItemBinding="{Binding ElectricalType}" x:Name="ElectricalColumn" Width="180"/><DataGridComboBoxColumn Header="Сторона" SelectedItemBinding="{Binding Side}" x:Name="SideColumn" Width="130"/></DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0"><Button Content="Отмена" Padding="18,9" Margin="0,0,8,0" Click="Cancel_Click"/><Button Content="Сохранить компонент" Padding="18,9" Background="#42D9B7" Foreground="#061611" BorderBrush="#42D9B7" FontWeight="SemiBold" Click="Save_Click"/></StackPanel>
+    </Grid>
+</Window>

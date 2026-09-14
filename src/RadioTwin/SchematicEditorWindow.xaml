@@ -1,0 +1,100 @@
+<Window x:Class="RadioTwin.SchematicEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="РадиоTwin · Схемотехнический редактор" Width="1450" Height="900" MinWidth="1050" MinHeight="680"
+        WindowStartupLocation="CenterOwner" Background="#0B1018" Foreground="#EAF1FB" FontFamily="Segoe UI" FontSize="12">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Panel" Color="#111925"/><SolidColorBrush x:Key="Panel2" Color="#151F2E"/><SolidColorBrush x:Key="Line" Color="#253248"/><SolidColorBrush x:Key="Muted" Color="#8292AA"/><SolidColorBrush x:Key="Accent" Color="#42D9B7"/>
+        <Style TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}"><Setter Property="Foreground" Value="#EAF1FB"/><Setter Property="Background" Value="#151F2E"/><Setter Property="BorderBrush" Value="#30415A"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="10,6"/><Setter Property="Cursor" Value="Hand"/></Style>
+        <Style TargetType="TextBox"><Setter Property="Background" Value="#0D1520"/><Setter Property="Foreground" Value="#EAF1FB"/><Setter Property="BorderBrush" Value="#253248"/><Setter Property="Padding" Value="7,5"/><Setter Property="CaretBrush" Value="#42D9B7"/></Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource ModernComboBoxStyle}"><Setter Property="Background" Value="#0D1520"/><Setter Property="Foreground" Value="#EAF1FB"/><Setter Property="BorderBrush" Value="#253248"/><Setter Property="Padding" Value="5"/></Style>
+        <Style x:Key="Label" TargetType="TextBlock"><Setter Property="Foreground" Value="#9DAEC3"/><Setter Property="FontSize" Value="9"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
+<Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}"><Setter Property="Foreground" Value="#EAF1FB"/><Setter Property="Background" Value="#151F2E"/><Setter Property="BorderBrush" Value="#30415A"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="Padding" Value="10,6"/></Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="*"/><RowDefinition Height="28"/></Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#0D141E" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <Grid Margin="14,0"><Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Border Width="34" Height="34" CornerRadius="8" Background="#2F91FF"><TextBlock Text="SCH" Foreground="White" FontWeight="Bold" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><StackPanel Margin="10,0"><TextBlock Text="Схемотехника" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="EDA / RF schematic workspace" Foreground="{StaticResource Muted}" FontSize="9"/></StackPanel></StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource ToolButton}" Content="Новая" Click="New_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Content="Готовые схемы" Click="Templates_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Content="Импорт" Click="Import_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Content="Создать компонент" Click="CreatePart_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Content="Шаблон JSON" Click="ExportTemplate_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Content="Каталоги" Click="OnlineCatalog_Click" Background="#14263B" BorderBrush="#2F72A8"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource ToolButton}" Content="Повернуть 90°" Click="Rotate_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Content="Удалить" Click="Delete_Click" Foreground="#FF9AA6"/>
+                    <Button Style="{StaticResource ToolButton}" Content="ERC" Click="Erc_Click" Background="#322A1E" BorderBrush="#7E6035"/>
+                    <Button Content="▶ ngspice" Click="NgSpice_Click" Background="#173A38" BorderBrush="#42D9B7" Foreground="#74E8CE" FontWeight="SemiBold" Margin="0,0,6,0"/>
+                    <Button Content="Экспорт SPICE" Click="ExportSpice_Click" Background="#42D9B7" BorderBrush="#42D9B7" Foreground="#061611" FontWeight="SemiBold"/>
+                    <Button Content="PCB →" Click="OpenPcb_Click" Background="#173B36" BorderBrush="#42D9B7" Margin="6,0,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="258"/><ColumnDefinition Width="*"/><ColumnDefinition Width="285"/></Grid.ColumnDefinitions>
+            <!-- Каталог -->
+            <Border Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="13">
+                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <StackPanel><TextBlock Text="БИБЛИОТЕКА КОМПОНЕНТОВ" Foreground="{StaticResource Accent}" FontWeight="Bold" FontSize="9"/><TextBlock x:Name="LibraryCount" Text="Встроенные и импортированные" FontSize="14" FontWeight="SemiBold" Margin="0,2,0,11"/></StackPanel>
+                    <TextBox Grid.Row="1" x:Name="LibrarySearch" TextChanged="LibrarySearch_TextChanged" ToolTip="Наименование, категория, производитель или MPN" Margin="0,0,0,8"/>
+                    <ComboBox Grid.Row="2" x:Name="CategoryFilter" SelectionChanged="CategoryFilter_SelectionChanged" Margin="0,0,0,10"/>
+                    <Button Grid.Row="3" Content="Модели производителя · SPICE / STEP" Click="ManufacturerModels_Click" Margin="0,0,0,10" Background="#14263B" BorderBrush="#2F72A8"/>
+                    <ListBox Grid.Row="4" x:Name="LibraryList" Background="Transparent" BorderThickness="0" MouseDoubleClick="LibraryList_DoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,0,4"/></Style></ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate><DataTemplate><Border Background="#141E2C" BorderBrush="#253248" BorderThickness="1" CornerRadius="7" Padding="8">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/></Grid.ColumnDefinitions>
+                                <Border Width="30" Height="30" CornerRadius="6" Background="{Binding Color}"><TextBlock Text="{Binding Symbol}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="White"/></Border>
+                                <StackPanel Grid.Column="1" Margin="8,0"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="10"/><TextBlock Foreground="{StaticResource Muted}" FontSize="8"><Run Text="{Binding Manufacturer}"/><Run Text=" "/><Run Text="{Binding ManufacturerPartNumber}"/></TextBlock><TextBlock Text="{Binding Footprint}" Foreground="#61748D" FontSize="8" TextTrimming="CharacterEllipsis"/></StackPanel>
+                                <Button Grid.Column="2" Content="+" Width="22" Height="22" Padding="0" VerticalAlignment="Center" Click="AddPart_Click"/>
+                            </Grid>
+                        </Border></DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <!-- Лист схемы и результаты -->
+            <Grid Grid.Column="1"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="205"/></Grid.RowDefinitions>
+                <Border Grid.Row="0" Background="#0B1119" ClipToBounds="True">
+                    <ScrollViewer x:Name="SheetScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" PanningMode="Both">
+                        <Canvas x:Name="SheetCanvas" Width="2200" Height="1400" MouseLeftButtonDown="Sheet_MouseDown">
+                            <Canvas.Background><DrawingBrush TileMode="Tile" Viewport="0,0,20,20" ViewportUnits="Absolute"><DrawingBrush.Drawing><GeometryDrawing Brush="#0D141E"><GeometryDrawing.Pen><Pen Brush="#1A293A" Thickness="0.65"/></GeometryDrawing.Pen><GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,20,20"/></GeometryDrawing.Geometry></GeometryDrawing></DrawingBrush.Drawing></DrawingBrush></Canvas.Background>
+                        </Canvas>
+                    </ScrollViewer>
+                </Border>
+                <TabControl Grid.Row="1" x:Name="AnalysisTabs" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" Foreground="#EAF1FB">
+                    <TabItem Header="SPICE netlist"><TextBox x:Name="NetlistText" FontFamily="Consolas" FontSize="11" AcceptsReturn="True" AcceptsTab="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" IsReadOnly="True"/></TabItem>
+                    <TabItem Header="Проверка ERC"><ListBox x:Name="ErcList" Background="#0D1520" BorderThickness="0"><ListBox.ItemTemplate><DataTemplate><Grid Margin="6,3"><Grid.ColumnDefinitions><ColumnDefinition Width="55"/><ColumnDefinition Width="65"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Severity}" Foreground="#F0B35A" FontWeight="Bold"/><TextBlock Grid.Column="1" Text="{Binding Code}" Foreground="#8292AA"/><TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap"/></Grid></DataTemplate></ListBox.ItemTemplate></ListBox></TabItem>
+                    <TabItem Header="Модели"><Grid Background="#0D1520"><TextBlock Text="Здесь будут графики AC/DC/S-параметров после подключения решателя." Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></TabItem>
+                </TabControl>
+            </Grid>
+
+            <!-- Инспектор -->
+            <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="14">
+                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <StackPanel><TextBlock Text="СВОЙСТВА ЭЛЕМЕНТА" Foreground="{StaticResource Accent}" FontWeight="Bold" FontSize="9"/><TextBlock x:Name="InspectorHeading" Text="Ничего не выбрано" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,13"/></StackPanel>
+                    <ScrollViewer Grid.Row="1"><StackPanel x:Name="InspectorPanel" IsEnabled="False">
+                        <TextBlock Style="{StaticResource Label}" Text="Позиционное обозначение"/><TextBox x:Name="ReferenceBox" TextChanged="Inspector_TextChanged" Margin="0,0,0,10"/>
+                        <TextBlock Style="{StaticResource Label}" Text="Номинал / модель"/><TextBox x:Name="ValueBox" TextChanged="Inspector_TextChanged" Margin="0,0,0,10"/>
+                        <TextBlock Style="{StaticResource Label}" Text="Производитель"/><TextBox x:Name="ManufacturerBox" IsReadOnly="True" Margin="0,0,0,10"/>
+                        <TextBlock Style="{StaticResource Label}" Text="Артикул производителя (MPN)"/><TextBox x:Name="MpnBox" IsReadOnly="True" Margin="0,0,0,10"/>
+                        <TextBlock Style="{StaticResource Label}" Text="Посадочное место"/><TextBox x:Name="FootprintBox" TextChanged="Inspector_TextChanged" Margin="0,0,0,10"/>
+                        <TextBlock Style="{StaticResource Label}" Text="SPICE-модель"/><TextBox x:Name="SpiceBox" TextChanged="Inspector_TextChanged" Margin="0,0,0,12"/>
+                        <TextBlock Text="ВЫВОДЫ" Foreground="{StaticResource Accent}" FontWeight="Bold" FontSize="9" Margin="0,5,0,7"/>
+                        <ItemsControl x:Name="PinsList"><ItemsControl.ItemTemplate><DataTemplate><Border BorderBrush="#253248" BorderThickness="0,0,0,1" Padding="2,5"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="35"/><ColumnDefinition Width="*"/><ColumnDefinition Width="85"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Number}" FontFamily="Consolas" Foreground="#42D9B7"/><TextBlock Grid.Column="1" Text="{Binding Name}"/><TextBlock Grid.Column="2" Text="{Binding ElectricalType}" Foreground="{StaticResource Muted}" FontSize="9"/></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                        <Button Content="Открыть документацию" Click="OpenDatasheet_Click" Margin="0,13,0,0"/>
+                    </StackPanel></ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#0B1119" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+            <Grid Margin="10,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock x:Name="StatusText" Text="Готово" Foreground="{StaticResource Muted}"/><TextBlock x:Name="ConnectionHint" Foreground="#42D9B7" Margin="18,0,0,0"/></StackPanel><TextBlock x:Name="CursorText" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Consolas" Foreground="{StaticResource Muted}"/></Grid>
+        </Border>
+    </Grid>
+</Window>

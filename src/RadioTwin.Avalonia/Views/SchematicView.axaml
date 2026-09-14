@@ -1,0 +1,230 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:RadioTwin.Avalonia.Controls"
+             x:Class="RadioTwin.Avalonia.Views.SchematicView" Focusable="True">
+  <Grid ColumnDefinitions="250,*,360" Margin="14">
+    <Border Classes="card" Margin="0,0,8,0">
+      <TabControl>
+        <TabItem Header="Шаблоны">
+          <Grid RowDefinitions="Auto,*,Auto" Margin="0,10,0,0">
+            <TextBlock Text="Проверенные схемы ngspice" Classes="muted" FontSize="11"/>
+            <ListBox Grid.Row="1" x:Name="TemplateList" Background="Transparent" BorderThickness="0" Margin="0,10,0,0">
+              <ListBox.ItemTemplate><DataTemplate><Border Background="#132334" BorderBrush="#263C54" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,7"><StackPanel><TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="{Binding Category}" Foreground="#42D9B7" FontSize="9"/><TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Row="2" Content="Создать на активном листе" Classes="accent" Click="ApplyTemplate_Click" Margin="0,8,0,0"/>
+          </Grid>
+        </TabItem>
+        <TabItem Header="Компоненты">
+          <Grid RowDefinitions="Auto,*,Auto" Margin="0,10,0,0">
+            <TextBlock Text="Выберите компонент и добавьте его на текущий лист" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+            <ListBox Grid.Row="1" x:Name="ComponentList" Background="Transparent" BorderThickness="0" Margin="0,10,0,0">
+              <ListBox.ItemTemplate><DataTemplate><Border Background="#132334" CornerRadius="8" Padding="9" Margin="0,0,0,6"><Grid ColumnDefinitions="34,*"><Border Width="28" Height="28" CornerRadius="6" Background="{Binding Color}"><TextBlock Text="{Binding Symbol}" Foreground="#071019" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><StackPanel Grid.Column="1" Margin="8,0,0,0"><TextBlock Text="{Binding Name}" FontSize="11"/><TextBlock Text="{Binding DefaultValue}" Classes="muted" FontSize="9"/></StackPanel></Grid></Border></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Row="2" Content="＋ Добавить на схему" Classes="accent" Click="AddComponent_Click" Margin="0,8,0,0"/>
+          </Grid>
+        </TabItem>
+        <TabItem Header="Иерархия">
+          <Grid RowDefinitions="Auto,180,Auto,Auto,Auto,Auto,*,Auto" Margin="0,10,0,0">
+            <StackPanel>
+              <TextBlock Text="ДЕРЕВО СХЕМЫ" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+              <TextBlock Text="Листы открываются в этом же редакторе" Classes="muted" FontSize="10" Margin="0,4,0,8"/>
+            </StackPanel>
+            <ListBox Grid.Row="1" x:Name="SheetList" SelectionChanged="SheetList_SelectionChanged" Background="#0B1722"/>
+            <TextBox Grid.Row="2" x:Name="NewSheetNameBox" PlaceholderText="Имя дочернего листа" Margin="0,8,0,0"/>
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6" Margin="0,7,0,12">
+              <Button Content="＋ Лист" Classes="accent" Click="AddSheet_Click"/>
+              <Button Content="Удалить" Click="DeleteSheet_Click"/>
+              <Button Content="R1…" Click="Annotate_Click" ToolTip.Tip="Автоматически аннотировать все компоненты на всех листах"/>
+            </StackPanel>
+            <Border Grid.Row="4" Height="1" Background="#294057" Margin="0,0,0,10"/>
+            <StackPanel Grid.Row="5">
+              <TextBlock Text="МЕЖЛИСТОВЫЕ ПОРТЫ" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold"/>
+              <TextBox x:Name="PortNameBox" PlaceholderText="Имя глобальной цепи, например RF_IN" Margin="0,7,0,0"/>
+              <Grid ColumnDefinitions="*,*" Margin="0,6,0,0">
+                <TextBox x:Name="PortPinBox" PlaceholderText="Номер вывода"/>
+                <ComboBox Grid.Column="1" x:Name="PortDirectionBox" Margin="6,0,0,0">
+                  <ComboBoxItem Content="Вход"/>
+                  <ComboBoxItem Content="Выход"/>
+                  <ComboBoxItem Content="Вход/выход"/>
+                  <ComboBoxItem Content="Питание"/>
+                </ComboBox>
+              </Grid>
+              <Button Content="Добавить межлистовой порт" Click="AddPort_Click" Margin="0,7,0,0" FontSize="10"/>
+            </StackPanel>
+            <ListBox Grid.Row="6" x:Name="PortList" Margin="0,8,0,0" Background="Transparent" BorderThickness="0">
+              <ListBox.ItemTemplate><DataTemplate><Border Background="#132334" CornerRadius="7" Padding="8" Margin="0,0,0,5"><StackPanel><TextBlock Text="{Binding Name}" Foreground="#42D9B7" FontWeight="Bold"/><TextBlock Text="{Binding PinNumber, StringFormat=вывод {0}}" Classes="muted" FontSize="9"/></StackPanel></Border></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Row="7" Content="Удалить выбранный порт" Click="DeletePort_Click"/>
+          </Grid>
+        </TabItem>
+      </TabControl>
+    </Border>
+
+    <Border Grid.Column="1" Classes="card" Margin="8">
+      <Grid RowDefinitions="Auto,*">
+        <Grid RowDefinitions="Auto,Auto">
+          <StackPanel>
+            <TextBlock Text="Иерархический редактор схем" FontSize="17" FontWeight="SemiBold"/>
+            <TextBlock x:Name="SheetSummary" Classes="muted" FontSize="11" Margin="0,4,0,0"/>
+          </StackPanel>
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+            <Button x:Name="UndoButton" Content="↶" ToolTip.Tip="Отменить (Ctrl+Z)" Click="Undo_Click"/>
+            <Button x:Name="RedoButton" Content="↷" ToolTip.Tip="Повторить (Ctrl+Y)" Click="Redo_Click"/>
+            <Button Content="ERC" Click="Erc_Click"/>
+            <Button Content="ECO → PCB" Classes="accent" Click="GeneratePcb_Click"/>
+          </StackPanel>
+        </Grid>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">
+          <Canvas x:Name="SheetCanvas" Width="1100" Height="650" Background="#09131D"/>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Border Grid.Column="2" Classes="card" Margin="8,0,0,0">
+      <TabControl x:Name="InspectorTabs">
+        <TabItem Header="Свойства">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*" Margin="0,12,0,0">
+            <TextBlock x:Name="SelectedComponentText" Text="Компонент не выбран" FontSize="16" FontWeight="SemiBold"/>
+            <StackPanel Grid.Row="1" Margin="0,14,0,0"><TextBlock Text="Обозначение" Classes="muted" FontSize="10"/><TextBox x:Name="ReferenceBox" Margin="0,5,0,0"/></StackPanel>
+            <StackPanel Grid.Row="2" Margin="0,10,0,0"><TextBlock Text="Номинал / модель" Classes="muted" FontSize="10"/><TextBox x:Name="ValueBox" Margin="0,5,0,0"/></StackPanel>
+            <TextBlock Grid.Row="3" x:Name="PositionText" Classes="muted" Margin="0,10,0,0"/>
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="6" Margin="0,12,0,12"><Button Content="Применить" Classes="accent" Click="ApplyProperties_Click"/><Button Content="↻ 90°" Click="Rotate_Click"/><Button Content="Удалить" Click="Delete_Click"/></StackPanel>
+            <Button Grid.Row="5" Content="Найти связанный footprint на PCB" Click="CrossProbeToPcb_Click" Margin="0,0,0,10"/>
+            <ListBox Grid.Row="6" x:Name="IssueList" Background="Transparent" BorderThickness="0">
+              <ListBox.ItemTemplate><DataTemplate><Border Background="#12202F" CornerRadius="7" Padding="9" Margin="0,0,0,6"><StackPanel><TextBlock Text="{Binding Code}" Foreground="#F0B35A" FontWeight="Bold" FontSize="10"/><TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="10" Margin="0,3,0,0"/></StackPanel></Border></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </TabItem>
+        <TabItem Header="BOM / Варианты">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" Margin="0,12,0,0">
+            <StackPanel>
+              <TextBlock Text="ВАРИАНТ СБОРКИ" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+              <ComboBox x:Name="VariantBox" SelectionChanged="VariantBox_SelectionChanged" Margin="0,6,0,0"/>
+              <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+                <TextBox x:Name="NewVariantNameBox" PlaceholderText="Новый вариант"/>
+                <Button Grid.Column="1" Content="＋" Click="AddVariant_Click" Margin="6,0,0,0"/>
+              </Grid>
+            </StackPanel>
+            <Border Grid.Row="1" Background="#10251F" BorderBrush="#28584C" BorderThickness="1" CornerRadius="8" Padding="9" Margin="0,10,0,0">
+              <StackPanel>
+                <CheckBox x:Name="FittedBox" Content="Устанавливать выбранный компонент"/>
+                <TextBox x:Name="VariantValueBox" PlaceholderText="Альтернативный номинал" Margin="0,7,0,0"/>
+                <TextBox x:Name="VariantPartNumberBox" PlaceholderText="Альтернативный MPN" Margin="0,6,0,0"/>
+                <TextBox x:Name="VariantFootprintBox" PlaceholderText="Альтернативный footprint" Margin="0,6,0,0"/>
+                <Button Content="Применить к варианту" Click="ApplyVariantOverride_Click" Margin="0,7,0,0"/>
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="2" x:Name="BomSummary" Classes="muted" TextWrapping="Wrap" Margin="0,10,0,0"/>
+            <TextBlock Grid.Row="3" Text="СПЕЦИФИКАЦИЯ" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold" Margin="0,10,0,6"/>
+            <Border Grid.Row="4" Height="1" Background="#294057"/>
+            <ListBox Grid.Row="5" x:Name="BomList" Background="Transparent" BorderThickness="0" Margin="0,8,0,0">
+              <ListBox.ItemTemplate><DataTemplate><Border Background="#12202F" CornerRadius="7" Padding="9" Margin="0,0,0,6"><StackPanel><Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Quantity}" Foreground="#42D9B7" FontWeight="Bold"/><TextBlock Grid.Column="1" Text="{Binding References}" Margin="8,0,0,0" FontWeight="SemiBold"/></Grid><TextBlock Text="{Binding Value}" FontSize="10"/><TextBlock Text="{Binding PartNumber}" Classes="muted" FontSize="9"/><TextBlock Text="{Binding Footprint}" Classes="muted" FontSize="9"/></StackPanel></Border></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Row="6" Content="Экспорт BOM в CSV" Classes="accent" Click="ExportBom_Click" Margin="0,8,0,0"/>
+          </Grid>
+        </TabItem>
+        <TabItem Header="Цепи">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" Margin="0,12,0,0">
+            <StackPanel>
+              <TextBlock Text="СКВОЗНЫЕ ОГРАНИЧЕНИЯ" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+              <TextBlock Text="Передаются из схемы в PCB и проверяются DRC" Classes="muted" FontSize="10" Margin="0,4,0,8"/>
+              <ComboBox x:Name="ConstraintNetBox" PlaceholderText="Цепь" SelectionChanged="ConstraintNet_SelectionChanged"/>
+            </StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="*,*" Margin="0,8,0,0">
+              <StackPanel><TextBlock Text="Класс цепи" Classes="muted" FontSize="9"/><ComboBox x:Name="ConstraintClassBox" Margin="0,4,0,0"/></StackPanel>
+              <StackPanel Grid.Column="1" Margin="7,0,0,0"><TextBlock Text="Макс. длина, мм" Classes="muted" FontSize="9"/><TextBox x:Name="MaxLengthBox" PlaceholderText="без ограничения" Margin="0,4,0,0"/></StackPanel>
+            </Grid>
+            <Grid Grid.Row="2" ColumnDefinitions="*,*" Margin="0,8,0,0">
+              <StackPanel><TextBlock Text="Импеданс, Ω" Classes="muted" FontSize="9"/><TextBox x:Name="ImpedanceBox" PlaceholderText="например 50" Margin="0,4,0,0"/></StackPanel>
+              <StackPanel Grid.Column="1" Margin="7,0,0,0"><TextBlock Text="Допуск длин, мм" Classes="muted" FontSize="9"/><TextBox x:Name="LengthToleranceBox" Text="0.5" Margin="0,4,0,0"/></StackPanel>
+            </Grid>
+            <StackPanel Grid.Row="3" Margin="0,8,0,0">
+              <TextBlock Text="Парная дифференциальная цепь" Classes="muted" FontSize="9"/>
+              <TextBox x:Name="MateNetBox" PlaceholderText="например USB_D-" Margin="0,4,0,0"/>
+            </StackPanel>
+            <CheckBox Grid.Row="4" x:Name="CriticalNetBox" Content="Критическая цепь: незавершённая трассировка запрещена" Margin="0,9,0,0"/>
+            <Button Grid.Row="5" Content="Применить и передать в PCB" Classes="accent" Click="ApplyConstraint_Click" Margin="0,9,0,0"/>
+            <TextBlock Grid.Row="6" Text="ЗАДАННЫЕ ПРАВИЛА" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold" Margin="0,12,0,6"/>
+            <ListBox Grid.Row="7" x:Name="ConstraintList" SelectionChanged="ConstraintList_SelectionChanged" Background="Transparent" BorderThickness="0">
+              <ListBox.ItemTemplate><DataTemplate><Border Background="#12202F" CornerRadius="7" Padding="9" Margin="0,0,0,6"><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="10"/></Border></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Row="8" Content="Удалить выбранное правило" Click="DeleteConstraint_Click"/>
+          </Grid>
+        </TabItem>
+        <TabItem Header="Сети / Шины">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,12,4,12" Spacing="8">
+              <TextBlock Text="ПРОФЕССИОНАЛЬНЫЕ ЦЕПИ" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+              <TextBlock Text="Метки и ответвления задают реальные имена цепей для SPICE, ECO и PCB." Classes="muted" FontSize="10" TextWrapping="Wrap"/>
+              <ComboBox x:Name="NetworkPinBox" PlaceholderText="Вывод выбранного компонента"/>
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBox x:Name="LabelNameBox" PlaceholderText="Имя цепи, например RF_IN"/>
+                <ComboBox Grid.Column="1" x:Name="LabelScopeBox" Width="126" Margin="6,0,0,0">
+                  <ComboBoxItem Content="Локальная"/>
+                  <ComboBoxItem Content="Иерархическая"/>
+                  <ComboBoxItem Content="Глобальная"/>
+                </ComboBox>
+              </Grid>
+              <Button Content="+ Добавить метку цепи" Classes="accent" Click="AddNetLabel_Click"/>
+              <ListBox x:Name="LabelList" MaxHeight="105" Background="Transparent" BorderThickness="0"/>
+              <Button Content="Удалить выбранную метку" Click="DeleteNetLabel_Click"/>
+
+              <Border Height="1" Background="#294057" Margin="0,5"/>
+              <TextBlock Text="ДИРЕКТИВЫ ВЫВОДА" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold"/>
+              <Grid ColumnDefinitions="*,*,*">
+                <Button Content="No Connect" Click="AddNoConnect_Click"/>
+                <Button Grid.Column="1" Content="Power Flag" Click="AddPowerFlag_Click" Margin="5,0"/>
+                <Button Grid.Column="2" Content="Test Point" Click="AddTestPoint_Click"/>
+              </Grid>
+              <ListBox x:Name="PinDirectiveList" MaxHeight="82" Background="Transparent" BorderThickness="0"/>
+              <Button Content="Удалить выбранную директиву" Click="DeletePinDirective_Click"/>
+
+              <Border Height="1" Background="#294057" Margin="0,5"/>
+              <TextBlock Text="ШИНА И ОТВЕТВЛЕНИЯ" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold"/>
+              <Grid ColumnDefinitions="*,70,70">
+                <TextBox x:Name="BusNameBox" Text="DATA" PlaceholderText="Имя шины"/>
+                <TextBox Grid.Column="1" x:Name="BusStartBox" Text="0" Margin="6,0,0,0" PlaceholderText="От"/>
+                <TextBox Grid.Column="2" x:Name="BusEndBox" Text="7" Margin="6,0,0,0" PlaceholderText="До"/>
+              </Grid>
+              <Button Content="+ Создать графическую шину" Classes="accent" Click="AddBus_Click"/>
+              <ListBox x:Name="BusList" MaxHeight="85" SelectionChanged="BusList_SelectionChanged" Background="Transparent" BorderThickness="0"/>
+              <ComboBox x:Name="BusMemberBox" PlaceholderText="Линия шины"/>
+              <Button Content="Подключить вывод к линии шины" Click="AddBusEntry_Click"/>
+              <ListBox x:Name="BusEntryList" MaxHeight="85" Background="Transparent" BorderThickness="0"/>
+              <Grid ColumnDefinitions="*,*">
+                <Button Content="Удалить ответвление" Click="DeleteBusEntry_Click"/>
+                <Button Grid.Column="1" Content="Удалить шину" Click="DeleteBus_Click" Margin="6,0,0,0"/>
+              </Grid>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem x:Name="EcoTab" Header="ECO">
+          <Grid RowDefinitions="Auto,*,Auto" Margin="0,12,0,0">
+            <StackPanel>
+              <TextBlock Text="ПРЕДПРОСМОТР СХЕМА ↔ PCB" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+              <TextBlock x:Name="EcoSummary" Text="Нажмите «ECO → PCB», чтобы рассчитать изменения без изменения платы." Classes="muted" TextWrapping="Wrap" Margin="0,6,0,10"/>
+            </StackPanel>
+            <ListBox Grid.Row="1" x:Name="EcoList" Background="Transparent" BorderThickness="0">
+              <ListBox.ItemTemplate><DataTemplate><Border Background="#12202F" BorderBrush="#294057" BorderThickness="1" CornerRadius="7" Padding="9" Margin="0,0,0,6"><TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="10"/></Border></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Grid.Row="2" Spacing="7" Margin="0,9,0,0">
+              <TextBlock x:Name="LastTransactionText" Text="Применённых ECO в этой сессии нет." Classes="muted" FontSize="10" TextWrapping="Wrap"/>
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Button x:Name="ApplyEcoButton" Content="Применить ECO" Classes="accent" Click="ApplyEco_Click" IsEnabled="False"/>
+                <Button Content="Сбросить" Click="DiscardEco_Click"/>
+              </StackPanel>
+              <Button x:Name="RollbackEcoButton" Content="Откатить последнюю транзакцию ECO" Click="RollbackEco_Click" IsEnabled="False"/>
+            </StackPanel>
+          </Grid>
+        </TabItem>
+        <TabItem Header="SPICE">
+          <Grid RowDefinitions="Auto,*,Auto" Margin="0,12,0,0">
+            <ComboBox x:Name="AnalysisBox" SelectedIndex="0"><ComboBoxItem Content="Рабочая точка DC"/><ComboBoxItem Content="Переходный процесс"/><ComboBoxItem Content="AC sweep"/></ComboBox>
+            <TabControl Grid.Row="1" Margin="0,10"><TabItem Header="Netlist"><TextBox x:Name="NetlistBox" AcceptsReturn="True" IsReadOnly="True" TextWrapping="NoWrap" FontFamily="Cascadia Mono, Consolas" FontSize="10" Background="#071019"/></TabItem><TabItem Header="График"><controls:WaveformPlot x:Name="Plot" MinHeight="260"/></TabItem></TabControl>
+            <StackPanel Grid.Row="2" Spacing="7"><TextBlock x:Name="SpiceStatus" Text="Готово к расчёту" Classes="muted" TextWrapping="Wrap"/><Button x:Name="RunButton" Content="▶ Запустить ngspice" Classes="accent" Click="RunSpice_Click"/></StackPanel>
+          </Grid>
+        </TabItem>
+      </TabControl>
+    </Border>
+  </Grid>
+</UserControl>

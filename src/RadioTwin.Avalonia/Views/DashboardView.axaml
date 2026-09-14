@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RadioTwin.Avalonia.Views.DashboardView">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="24">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel>
+        <TextBlock Text="Системный цифровой двойник" FontSize="27" FontWeight="SemiBold" />
+        <TextBlock Text="Архитектура устройства, сценарии отказов и телеметрия модели" Classes="muted" Margin="0,5,0,0" />
+      </StackPanel>
+      <Button Grid.Column="1" Content="Загрузить демонстрацию" Click="Demo_Click" />
+    </Grid>
+
+    <UniformGrid Grid.Row="1" Columns="5" Margin="0,20,0,18">
+      <Border Classes="card" Margin="0,0,9,0"><StackPanel><TextBlock Text="СИГНАЛ" Classes="muted" FontSize="10"/><TextBlock Text="{Binding Signal}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
+      <Border Classes="card" Margin="0,0,9,0"><StackPanel><TextBlock Text="SNR" Classes="muted" FontSize="10"/><TextBlock Text="{Binding Snr}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
+      <Border Classes="card" Margin="0,0,9,0"><StackPanel><TextBlock Text="BER" Classes="muted" FontSize="10"/><TextBlock Text="{Binding Ber}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
+      <Border Classes="card" Margin="0,0,9,0"><StackPanel><TextBlock Text="ТЕМПЕРАТУРА" Classes="muted" FontSize="10"/><TextBlock Text="{Binding Temperature}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
+      <Border Classes="card"><StackPanel><TextBlock Text="СОСТОЯНИЕ" Classes="muted" FontSize="10"/><TextBlock Text="{Binding Health}" Foreground="#42D9B7" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,0"/></StackPanel></Border>
+    </UniformGrid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="2*,1*">
+      <Border Classes="card" Margin="0,0,9,0">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Структура изделия" FontSize="16" FontWeight="SemiBold"/><TextBlock Grid.Column="1" Text="{Binding Nodes.Count, StringFormat={}{0} блоков}" Classes="muted"/></Grid>
+          <ScrollViewer Grid.Row="1" Margin="0,14,0,0">
+            <ItemsControl x:Name="NodeList"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate><Border Width="172" Height="80" Margin="0,0,9,9" CornerRadius="9" Background="#132334" BorderBrush="#2A415B" BorderThickness="1" Padding="12">
+                <Grid ColumnDefinitions="38,*"><Border Width="32" Height="32" CornerRadius="8" Background="{Binding Color}" VerticalAlignment="Top"><TextBlock Text="{Binding Symbol}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#071019" FontWeight="Bold"/></Border><StackPanel Grid.Column="1" Margin="8,0,0,0"><TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="{Binding Temperature, StringFormat={}{0:F1} °C}" Classes="muted" FontSize="10" Margin="0,5,0,0"/></StackPanel></Grid>
+              </Border></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+      <Border Grid.Column="1" Classes="card" Margin="9,0,0,0">
+        <Grid RowDefinitions="Auto,*"><TextBlock Text="Сценарии испытаний" FontSize="16" FontWeight="SemiBold"/><ScrollViewer Grid.Row="1" Margin="0,12,0,0"><ItemsControl x:Name="ScenarioList"><ItemsControl.ItemTemplate><DataTemplate><Border Background="#12202F" CornerRadius="8" Padding="10" Margin="0,0,0,7"><Grid ColumnDefinitions="Auto,*,Auto"><CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center"/><StackPanel Grid.Column="1" Margin="9,0"><TextBlock Text="{Binding Name}" FontSize="11"/><TextBlock Text="{Binding Severity, StringFormat={}{0:F0}%}" Classes="muted" FontSize="10"/></StackPanel><TextBlock Grid.Column="2" Text="{Binding Symbol}" Foreground="{Binding Color}" FontSize="18" VerticalAlignment="Center"/></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

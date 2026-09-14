@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0-browser</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <WasmMainJSPath>wwwroot/main.js</WasmMainJSPath>
+    <PublishTrimmed>false</PublishTrimmed>
+    <Version>0.21.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.0.3" />
+    <PackageReference Include="Avalonia.Browser" Version="12.0.3" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.0.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\RadioTwin\Models\**\*.cs"
+             Link="Core\Models\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\RadioTwin\Services\**\*.cs"
+             Exclude="..\RadioTwin\Services\UiOwner.cs"
+             Link="Core\Services\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\RadioTwin.Avalonia\**\*.cs"
+             Exclude="..\RadioTwin.Avalonia\bin\**;..\RadioTwin.Avalonia\obj\**;..\RadioTwin.Avalonia\Program.cs"
+             Link="SharedUI\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaXaml Include="..\RadioTwin.Avalonia\**\*.axaml"
+                  Exclude="..\RadioTwin.Avalonia\bin\**;..\RadioTwin.Avalonia\obj\**"
+                  Link="SharedUI\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

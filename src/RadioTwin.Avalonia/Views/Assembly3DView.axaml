@@ -1,0 +1,265 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:RadioTwin.Avalonia.Controls"
+             x:Class="RadioTwin.Avalonia.Views.Assembly3DView">
+  <Grid ColumnDefinitions="310,*,330" Margin="12">
+    <Border Classes="card" Margin="0,0,6,0" Padding="10">
+      <Grid RowDefinitions="Auto,*">
+        <StackPanel>
+          <TextBlock Text="3D DESIGN WORKSPACE" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+          <TextBlock Text="Сцена и геометрия" FontSize="17" FontWeight="SemiBold" Margin="0,3,0,8"/>
+        </StackPanel>
+        <TabControl Grid.Row="1">
+          <TabItem Header="Сцена">
+            <Grid RowDefinitions="Auto,*,Auto" Margin="0,9,0,0">
+              <StackPanel Spacing="6">
+                <TextBlock Text="OUTLINER" Foreground="#5FB9D4" FontSize="9" FontWeight="Bold"/>
+                <Grid ColumnDefinitions="*,*,*">
+                  <Button Content="+ Куб" Click="AddBox_Click" FontSize="10"/>
+                  <Button Grid.Column="1" Content="+ Цилиндр" Click="AddCylinder_Click" Margin="5,0" FontSize="10"/>
+                  <Button Grid.Column="2" Content="+ Сфера" Click="AddSphere_Click" FontSize="10"/>
+                </Grid>
+                <CheckBox x:Name="ImportAsEnclosureBox" Content="Сразу заменить визуал корпуса" IsChecked="True"/>
+                <Button Content="Импорт OBJ / STEP" Classes="accent" Click="ImportModel_Click"/>
+              </StackPanel>
+              <ListBox Grid.Row="1" x:Name="SceneObjectList" SelectionChanged="SceneObjectList_SelectionChanged"
+                       Background="#08131D" BorderBrush="#203449" Margin="0,8" MinHeight="280"/>
+              <StackPanel Grid.Row="2" Spacing="6">
+                <Button Content="Обновить компоненты 3D" Click="SyncModels_Click"/>
+                <TextBlock x:Name="CoverageText" Foreground="#42D9B7" TextWrapping="Wrap" FontSize="10"/>
+                <TextBlock x:Name="ImportStatusText" Text="Загрузите OBJ или STEP — геометрия сразу появится во viewport."
+                           Classes="muted" TextWrapping="Wrap" FontSize="9"/>
+              </StackPanel>
+            </Grid>
+          </TabItem>
+          <TabItem Header="Корпус">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel Spacing="7" Margin="0,9,4,8">
+                <TextBlock Text="ПАРАМЕТРИЧЕСКИЙ КОРПУС" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+                <ComboBox x:Name="TemplateBox" AutomationProperties.Name="Шаблон корпуса"/>
+                <Button Content="Применить готовый вариант" Classes="accent" Click="ApplyTemplate_Click"/>
+                <TextBox x:Name="CaseNameBox" PlaceholderText="Название корпуса"/>
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+                  <StackPanel><TextBlock Text="Ширина" Classes="muted" FontSize="9"/><TextBox x:Name="WidthBox"/></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="Глубина" Classes="muted" FontSize="9"/><TextBox x:Name="DepthBox"/></StackPanel>
+                  <StackPanel Grid.Column="2"><TextBlock Text="Высота" Classes="muted" FontSize="9"/><TextBox x:Name="HeightBox"/></StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                  <StackPanel><TextBlock Text="Стенка, мм" Classes="muted" FontSize="9"/><TextBox x:Name="WallBox"/></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="Скругление, мм" Classes="muted" FontSize="9"/><TextBox x:Name="RadiusBox"/></StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                  <StackPanel><TextBlock Text="Вентиляция, мм²" Classes="muted" FontSize="9"/><TextBox x:Name="VentBox"/></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="Плата Z, мм" Classes="muted" FontSize="9"/><TextBox x:Name="BoardElevationBox"/></StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                  <StackPanel><TextBlock Text="Материал" Classes="muted" FontSize="9"/><ComboBox x:Name="MaterialBox"><ComboBoxItem Content="ABS"/><ComboBoxItem Content="Поликарбонат"/><ComboBoxItem Content="Алюминий"/><ComboBoxItem Content="Сталь"/></ComboBox></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="Цвет #RRGGBB" Classes="muted" FontSize="9"/><TextBox x:Name="ColorBox"/></StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                  <StackPanel><TextBlock Text="Смещение PCB X" Classes="muted" FontSize="9"/><TextBox x:Name="BoardOffsetXBox"/></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="Смещение PCB Y" Classes="muted" FontSize="9"/><TextBox x:Name="BoardOffsetYBox"/></StackPanel>
+                </Grid>
+                <CheckBox x:Name="ShowLidBox" Content="Показывать крышку"/>
+                <CheckBox x:Name="ExplodedBox" Content="Разнесённый вид"/>
+                <Button Content="Применить параметры" Classes="accent" Click="ApplyCase_Click"/>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                  <Button Content="Автогабариты" Click="FitBoard_Click"/>
+                  <Button Grid.Column="1" Content="4 стойки" Click="Standoffs_Click"/>
+                </Grid>
+                <TextBlock x:Name="CaseValidationText" Classes="muted" TextWrapping="Wrap" FontSize="10"/>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+          <TabItem Header="Вырезы">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel Spacing="7" Margin="0,9,4,8">
+                <TextBlock Text="ПАНЕЛИ И ВЫРЕЗЫ" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+                <TextBox x:Name="CutoutNameBox" PlaceholderText="USB-C, дисплей…"/>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                  <ComboBox x:Name="CutoutFaceBox"><ComboBoxItem Content="Передняя"/><ComboBoxItem Content="Задняя"/><ComboBoxItem Content="Левая"/><ComboBoxItem Content="Правая"/><ComboBoxItem Content="Крышка"/><ComboBoxItem Content="Дно"/></ComboBox>
+                  <ComboBox Grid.Column="1" x:Name="CutoutShapeBox"><ComboBoxItem Content="Прямоугольник"/><ComboBoxItem Content="Круг"/></ComboBox>
+                </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                  <StackPanel><TextBlock Text="X по панели" Classes="muted" FontSize="9"/><TextBox x:Name="CutoutXBox" Text="0"/></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="Z / Y" Classes="muted" FontSize="9"/><TextBox x:Name="CutoutZBox" Text="10"/></StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+                  <StackPanel><TextBlock Text="Ширина" Classes="muted" FontSize="9"/><TextBox x:Name="CutoutWidthBox" Text="12"/></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="Высота" Classes="muted" FontSize="9"/><TextBox x:Name="CutoutHeightBox" Text="8"/></StackPanel>
+                  <StackPanel Grid.Column="2"><TextBlock Text="Диаметр" Classes="muted" FontSize="9"/><TextBox x:Name="CutoutDiameterBox" Text="8"/></StackPanel>
+                </Grid>
+                <Button Content="+ Добавить вырез" Classes="accent" Click="AddCutout_Click"/>
+                <ListBox x:Name="CutoutList" MinHeight="170" Background="#08131D" BorderBrush="#203449"/>
+                <Button Content="Удалить выбранный вырез" Click="DeleteCutout_Click"/>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+          <TabItem Header="Среда">
+            <StackPanel Spacing="8" Margin="0,9,4,0">
+              <TextBlock Text="ВИРТУАЛЬНЫЕ ИСПЫТАНИЯ" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+              <ComboBox x:Name="WeatherBox" SelectedIndex="0"><ComboBoxItem Content="Лаборатория"/><ComboBoxItem Content="Ясно"/><ComboBoxItem Content="Жаркое солнце"/><ComboBoxItem Content="Дождь"/><ComboBoxItem Content="Снег"/><ComboBoxItem Content="Пылевая буря"/></ComboBox>
+              <Button Content="Применить и рассчитать" Classes="accent" Click="Evaluate_Click"/>
+              <Button Content="⚡ Включить короткое замыкание" Click="Short_Click"/>
+              <Button Content="Сбросить повреждение" Click="Reset_Click"/>
+            </StackPanel>
+          </TabItem>
+        </TabControl>
+      </Grid>
+    </Border>
+
+    <Border Grid.Column="1" Classes="card" Margin="6" Padding="8">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Text="3D MODELING" FontSize="17" FontWeight="SemiBold"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <CheckBox x:Name="EnclosureVisibleBox" Content="Корпус" IsChecked="True" Click="AssemblyDisplay_Click"/>
+              <CheckBox x:Name="LabelsVisibleBox" Content="Обозначения" IsChecked="True" Click="AssemblyDisplay_Click"/>
+              <Button Content="Снизу" Click="Bottom_Click" FontSize="10"/>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5">
+            <Button x:Name="SelectToolButton" Content="Q Выбор" Click="SelectTool_Click"/>
+            <Button x:Name="MoveToolButton" Content="G Переместить" Click="MoveTool_Click"/>
+            <Button x:Name="RotateToolButton" Content="R Вращать" Click="RotateTool_Click"/>
+            <Button x:Name="ScaleToolButton" Content="S Масштаб" Click="ScaleTool_Click"/>
+          </StackPanel>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" Margin="0,8,0,0">
+          <Button Content="Перспектива" Click="Perspective_Click"/>
+          <Button Grid.Column="1" Content="Сверху" Click="Top_Click" Margin="5,0,0,0"/>
+          <Button Grid.Column="2" Content="Спереди" Click="Front_Click" Margin="5,0,0,0"/>
+          <Button Grid.Column="3" Content="Справа" Click="Right_Click" Margin="5,0,0,0"/>
+          <Button Grid.Column="4" Content="Frame" Click="Frame_Click" Margin="5,0,0,0"/>
+          <ComboBox Grid.Column="6" x:Name="ShadingBox" Width="126" SelectedIndex="0" SelectionChanged="Shading_Changed">
+            <ComboBoxItem Content="Материал"/>
+            <ComboBoxItem Content="Solid"/>
+            <ComboBoxItem Content="Wireframe"/>
+            <ComboBoxItem Content="Thermal"/>
+          </ComboBox>
+        </Grid>
+        <controls:AssemblyViewport x:Name="Viewport" Grid.Row="2" Margin="0,8,0,0" MinHeight="430"/>
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,Auto,*" Margin="0,7,0,0">
+          <CheckBox x:Name="GridBox" Content="Сетка" IsChecked="True" Click="ViewportOption_Click"/>
+          <CheckBox Grid.Column="1" x:Name="AxesBox" Content="Оси" IsChecked="True" Click="ViewportOption_Click" Margin="12,0,0,0"/>
+          <CheckBox Grid.Column="2" x:Name="OutlinesBox" Content="Контуры" IsChecked="True" Click="ViewportOption_Click" Margin="12,0,0,0"/>
+          <TextBlock Grid.Column="3" x:Name="ViewportStatusText" Text="MMB/Alt+ЛКМ — орбита · Shift+MMB/ПКМ — панорама · колесо — zoom"
+                     Classes="muted" HorizontalAlignment="Right" FontSize="9"/>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <Border Grid.Column="2" Classes="card" Margin="6,0,0,0" Padding="10">
+      <TabControl>
+        <TabItem Header="Объект">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="7" Margin="0,9,4,8">
+              <StackPanel x:Name="MechanicalEditor" Spacing="7">
+              <TextBlock Text="TRANSFORM / MATERIAL" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
+              <TextBox x:Name="ObjectNameBox" PlaceholderText="Выберите объект в Outliner или viewport"/>
+              <ComboBox x:Name="ObjectRoleBox">
+                <ComboBoxItem Content="Механика"/>
+                <ComboBoxItem Content="Корпус"/>
+                <ComboBoxItem Content="Оснастка"/>
+                <ComboBoxItem Content="Компонент"/>
+                <ComboBoxItem Content="Референс"/>
+              </ComboBox>
+              <TextBlock Text="POSITION" Classes="muted" FontSize="9"/>
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+                <TextBox x:Name="ObjectXBox" PlaceholderText="X"/>
+                <TextBox Grid.Column="1" x:Name="ObjectYBox" PlaceholderText="Y"/>
+                <TextBox Grid.Column="2" x:Name="ObjectZBox" PlaceholderText="Z"/>
+              </Grid>
+              <TextBlock Text="ROTATION XYZ, °" Classes="muted" FontSize="9"/>
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+                <TextBox x:Name="ObjectRxBox" PlaceholderText="X"/>
+                <TextBox Grid.Column="1" x:Name="ObjectRyBox" PlaceholderText="Y"/>
+                <TextBox Grid.Column="2" x:Name="ObjectRzBox" PlaceholderText="Z"/>
+              </Grid>
+              <TextBlock Text="SCALE XYZ" Classes="muted" FontSize="9"/>
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+                <TextBox x:Name="ObjectSxBox" PlaceholderText="X"/>
+                <TextBox Grid.Column="1" x:Name="ObjectSyBox" PlaceholderText="Y"/>
+                <TextBox Grid.Column="2" x:Name="ObjectSzBox" PlaceholderText="Z"/>
+              </Grid>
+              <TextBlock Text="DIMENSIONS XYZ, мм" Classes="muted" FontSize="9"/>
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+                <TextBox x:Name="ObjectSizeXBox" PlaceholderText="X"/>
+                <TextBox Grid.Column="1" x:Name="ObjectSizeYBox" PlaceholderText="Y"/>
+                <TextBox Grid.Column="2" x:Name="ObjectSizeZBox" PlaceholderText="Z"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,90" ColumnSpacing="5">
+                <TextBox x:Name="ObjectColorBox" PlaceholderText="Цвет #RRGGBB"/>
+                <TextBox Grid.Column="1" x:Name="ObjectOpacityBox" PlaceholderText="Opacity"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,*">
+                <CheckBox x:Name="ObjectVisibleBox" Content="Видимый"/>
+                <CheckBox Grid.Column="1" x:Name="ObjectLockedBox" Content="Заблокирован"/>
+              </Grid>
+              <Button Content="Применить трансформацию" Classes="accent" Click="ApplyObject_Click"/>
+              <Grid ColumnDefinitions="*,*">
+                <Button Content="Сбросить transform" Click="ResetObject_Click"/>
+                <Button Grid.Column="1" Content="Дублировать" Click="DuplicateObject_Click" Margin="5,0,0,0"/>
+              </Grid>
+              <Button Content="Использовать как геометрию корпуса" Click="UseAsEnclosure_Click"/>
+              <Button Content="Удалить объект" Click="DeleteObject_Click"/>
+              <TextBlock x:Name="ObjectMeshInfoText" Classes="muted" TextWrapping="Wrap" FontSize="9"/>
+              </StackPanel>
+              <Border x:Name="PackageEditor" BorderBrush="#34546A" BorderThickness="1" Padding="8" CornerRadius="5">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="КОМПОНЕНТ · мм" Foreground="#42D9B7" FontWeight="Bold" FontSize="10"/>
+                  <TextBlock x:Name="PackageQualityText" TextWrapping="Wrap" Classes="muted" FontSize="10"/>
+                  <ComboBox x:Name="PackageKindBox"/>
+                  <TextBlock Text="Длина / ширина / высота корпуса" Classes="muted" FontSize="9"/>
+                  <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+                    <TextBox x:Name="PackageLengthBox"/>
+                    <TextBox Grid.Column="1" x:Name="PackageWidthBox"/>
+                    <TextBox Grid.Column="2" x:Name="PackageHeightBox"/>
+                  </Grid>
+                  <TextBlock Text="Позиция на PCB: X / Y / угол" Classes="muted" FontSize="9"/>
+                  <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+                    <TextBox x:Name="PackageXBox"/>
+                    <TextBox Grid.Column="1" x:Name="PackageYBox"/>
+                    <TextBox Grid.Column="2" x:Name="PackageRotationBox"/>
+                  </Grid>
+                  <ComboBox x:Name="PackageSideBox"><ComboBoxItem Content="Верх платы · F.Cu"/><ComboBoxItem Content="Низ платы · B.Cu"/></ComboBox>
+                  <Button x:Name="ApplyPackageButton" Content="Применить к компоненту и PCB" Click="ApplyPackage_Click" Classes="accent" FontSize="10"/>
+                  <Button Content="Показать компонент на PCB" Click="OpenComponentPcb_Click" FontSize="10"/>
+                  <TextBlock Text="Размеры относятся к корпусу; выводы строятся по площадкам. Сверяйте с документацией компонента." TextWrapping="Wrap" Classes="muted" FontSize="9"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Сборка">
+          <Grid RowDefinitions="Auto,*,Auto" Margin="0,9,0,0">
+            <StackPanel>
+              <TextBlock x:Name="CaseTitleText" Text="Корпус" FontSize="17" FontWeight="SemiBold"/>
+              <TextBlock x:Name="CaseText" Classes="muted" TextWrapping="Wrap" FontSize="10" Margin="0,4,0,8"/>
+            </StackPanel>
+            <ListBox Grid.Row="1" x:Name="AssemblyTree" Background="Transparent" BorderThickness="0"/>
+            <StackPanel Grid.Row="2" Spacing="6">
+              <Button Content="Экспорт STEP B-Rep" Classes="accent" Click="ExportStep_Click"/>
+              <Button Content="Экспорт OBJ" Click="ExportObj_Click"/>
+            </StackPanel>
+          </Grid>
+        </TabItem>
+        <TabItem Header="CAE">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="8" Margin="0,9,4,0">
+              <TextBlock Text="Результат CAE" FontSize="17" FontWeight="SemiBold"/>
+              <TextBlock x:Name="ResultStatus" Text="Ожидание расчёта" Foreground="#42D9B7" FontSize="14" FontWeight="SemiBold"/>
+              <Border Background="#112432" CornerRadius="9" Padding="11"><StackPanel><TextBlock Text="HOTSPOT" Classes="muted" FontSize="9"/><TextBlock x:Name="HotspotText" Text="— °C" FontSize="24"/></StackPanel></Border>
+              <Border Background="#112432" CornerRadius="9" Padding="11"><StackPanel><TextBlock Text="ПЛАТА / КОРПУС" Classes="muted" FontSize="9"/><TextBlock x:Name="ThermalText" Text="—" FontSize="15"/></StackPanel></Border>
+              <Border Background="#112432" CornerRadius="9" Padding="11"><StackPanel><TextBlock Text="КОРОТКОЕ ЗАМЫКАНИЕ" Classes="muted" FontSize="9"/><TextBlock x:Name="ShortText" Text="не обнаружено" FontSize="15"/></StackPanel></Border>
+              <Border Background="#112432" CornerRadius="9" Padding="11"><StackPanel><TextBlock Text="ПОСЛЕДНИЙ СВЯЗАННЫЙ РАСЧЁТ" Classes="muted" FontSize="9"/><TextBlock x:Name="MultiphysicsText" Text="ещё не выполнен" TextWrapping="Wrap" FontSize="12"/></StackPanel></Border>
+              <Button Content="Открыть мультифизику" Classes="accent" Click="OpenMultiphysics_Click"/>
+              <TextBlock x:Name="ExplanationText" Classes="muted" TextWrapping="Wrap" FontSize="11"/>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+    </Border>
+  </Grid>
+</UserControl>
