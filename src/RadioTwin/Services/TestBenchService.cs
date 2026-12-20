@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -14,22 +15,44 @@ public sealed class TestBenchService
 
     public async Task<IReadOnlyList<BenchMeasurement>> ImportCsvAsync(string path,CancellationToken cancellationToken=default)
     {
-        var lines=await File.ReadAllLinesAsync(path,cancellationToken);if(lines.Length<2)throw new InvalidDataException("CSV должен содержать заголовок и хотя бы одну строку измерения.");
+        await using var stream=File.OpenRead(path);
+        return await ImportCsvAsync(stream,Path.GetFileName(path),cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<BenchMeasurement>> ImportCsvAsync(Stream stream,string sourceName="measurements.csv",CancellationToken cancellationToken=default)
+    {
+        using var reader=new StreamReader(stream,Encoding.UTF8,true,1024,true);var text=await reader.ReadToEndAsync(cancellationToken);var lines=text.Replace("\r\n","\n").Replace('\r','\n').Split('\n');if(lines.Length<2)throw new InvalidDataException("CSV должен содержать заголовок и хотя бы одну строку измерения.");
         var delimiter=lines[0].Count(c=>c==';')>lines[0].Count(c=>c==',')?';':',';var headers=Split(lines[0],delimiter).Select(Normalize).ToList();var result=new List<BenchMeasurement>();
         for(var row=1;row<lines.Length;row++)
         {
             if(string.IsNullOrWhiteSpace(lines[row]))continue;var values=Split(lines[row],delimiter);string Cell(params string[] names){foreach(var name in names){var i=headers.IndexOf(Normalize(name));if(i>=0&&i<values.Count)return values[i];}return"";}
-            result.Add(new BenchMeasurement{Timestamp=ReadDate(Cell("timestamp","time"),DateTime.UtcNow),Source=Cell("source") is var source&&!string.IsNullOrWhiteSpace(source)?source:"CSV: "+Path.GetFileName(path),ScenarioKey=Cell("scenario","scenario_key") is var scenario&&!string.IsNullOrWhiteSpace(scenario)?scenario:"baseline",Severity=D(Cell("severity","severity_percent"),0),SignalDbm=DRequired(Cell("signal_dbm"),row,"signal_dbm"),SnrDb=DRequired(Cell("snr_db"),row,"snr_db"),Ber=Math.Max(0,DRequired(Cell("ber"),row,"ber")),TemperatureC=DRequired(Cell("temperature_c","temp_c"),row,"temperature_c"),PowerFactor=D(Cell("power_factor"),1)});
+            result.Add(new BenchMeasurement{Timestamp=ReadDate(Cell("timestamp","time"),DateTime.UtcNow),Source=Cell("source") is var source&&!string.IsNullOrWhiteSpace(source)?source:"CSV: "+sourceName,ScenarioKey=Cell("scenario","scenario_key") is var scenario&&!string.IsNullOrWhiteSpace(scenario)?scenario:"baseline",Severity=D(Cell("severity","severity_percent"),0),SignalDbm=DRequired(Cell("signal_dbm"),row,"signal_dbm"),SnrDb=DRequired(Cell("snr_db"),row,"snr_db"),Ber=Math.Max(0,DRequired(Cell("ber"),row,"ber")),TemperatureC=DRequired(Cell("temperature_c","temp_c"),row,"temperature_c"),PowerFactor=D(Cell("power_factor"),1)});
         }
         if(result.Count==0)throw new InvalidDataException("В CSV нет строк измерений.");return result;
     }
 
     public async Task<BenchMeasurement> AcquireScpiAsync(string host,int port,string scenario,double severity,CancellationToken cancellationToken=default)
+        =>await AcquireScpiAsync(host,port,scenario,severity,new ScpiBenchProfile(),cancellationToken);
+
+    public async Task<BenchMeasurement> AcquireScpiAsync(string host,int port,string scenario,double severity,ScpiBenchProfile profile,CancellationToken cancellationToken=default)
     {
-        if(OperatingSystem.IsBrowser())throw new PlatformNotSupportedException("Прямое TCP/SCPI-подключение доступно в настольной версии или через будущий сервер-шлюз.");
-        using var client=new TcpClient();await client.ConnectAsync(host,port,cancellationToken);await using var stream=client.GetStream();using var reader=new StreamReader(stream,Encoding.ASCII,false,1024,true);await using var writer=new StreamWriter(stream,Encoding.ASCII,1024,true){NewLine="\n",AutoFlush=true};
-        async Task<double> Query(string command){await writer.WriteLineAsync(command.AsMemory(),cancellationToken);var answer=await reader.ReadLineAsync(cancellationToken);if(answer is null)throw new IOException($"Стенд закрыл соединение после {command}.");return DRequired(answer,0,command);}
-        return new BenchMeasurement{Timestamp=DateTime.UtcNow,Source=$"SCPI {host}:{port}",ScenarioKey=string.IsNullOrWhiteSpace(scenario)?"baseline":scenario,Severity=Math.Clamp(severity,0,100),SignalDbm=await Query("MEAS:SIGNAL_DBM?"),SnrDb=await Query("MEAS:SNR_DB?"),Ber=Math.Max(0,await Query("MEAS:BER?")),TemperatureC=await Query("MEAS:TEMP_C?"),PowerFactor=await Query("MEAS:POWER_FACTOR?")};
+        if(OperatingSystem.IsBrowser())throw new PlatformNotSupportedException("Браузер не разрешает raw TCP. Запустите локальный RadioTwin Bench Gateway и используйте HTTP-шлюз.");
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);timeout.CancelAfter(Math.Clamp(profile.TimeoutMilliseconds,250,120000));var ct=timeout.Token;
+        using var client=new TcpClient();await client.ConnectAsync(host,port,ct);await using var stream=client.GetStream();using var reader=new StreamReader(stream,Encoding.ASCII,false,1024,true);await using var writer=new StreamWriter(stream,Encoding.ASCII,1024,true){NewLine="\n",AutoFlush=true};
+        async Task<string> QueryText(string command){if(string.IsNullOrWhiteSpace(command))return"";await writer.WriteLineAsync(command.AsMemory(),ct);var answer=await reader.ReadLineAsync(ct);if(answer is null)throw new IOException($"Стенд закрыл соединение после {command}.");return answer.Trim();}
+        async Task<double> Query(string command)=>DRequired(await QueryText(command),0,command);
+        var idn=await QueryText(profile.IdnCommand);var source=string.IsNullOrWhiteSpace(idn)?$"SCPI {host}:{port}":$"SCPI {idn}";
+        return new BenchMeasurement{Timestamp=DateTime.UtcNow,Source=source,ScenarioKey=string.IsNullOrWhiteSpace(scenario)?"baseline":scenario,Severity=Math.Clamp(severity,0,100),SignalDbm=await Query(profile.SignalCommand),SnrDb=await Query(profile.SnrCommand),Ber=Math.Max(0,await Query(profile.BerCommand)),TemperatureC=await Query(profile.TemperatureCommand),PowerFactor=await Query(profile.PowerFactorCommand)};
+    }
+
+    public async Task<BenchMeasurement> AcquireGatewayAsync(string gatewayUrl,string host,int port,string scenario,double severity,ScpiBenchProfile profile,CancellationToken cancellationToken=default)
+    {
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);timeout.CancelAfter(Math.Clamp(profile.TimeoutMilliseconds+2000,1000,120000));
+        using var client=new HttpClient();var request=new{host,port,scenario=string.IsNullOrWhiteSpace(scenario)?"baseline":scenario,severity=Math.Clamp(severity,0,100),queries=new{idn=profile.IdnCommand,signal=profile.SignalCommand,snr=profile.SnrCommand,ber=profile.BerCommand,temperature=profile.TemperatureCommand,powerFactor=profile.PowerFactorCommand}};
+        using var response=await client.PostAsJsonAsync(gatewayUrl,request,timeout.Token);var payload=await response.Content.ReadAsStringAsync(timeout.Token);if(!response.IsSuccessStatusCode)throw new IOException($"Bench Gateway {(int)response.StatusCode}: {payload}");
+        var measurement=JsonSerializer.Deserialize<BenchMeasurement>(payload,new JsonSerializerOptions{PropertyNameCaseInsensitive=true})??throw new InvalidDataException("Шлюз вернул пустой ответ.");
+        if(!double.IsFinite(measurement.SignalDbm)||!double.IsFinite(measurement.SnrDb)||!double.IsFinite(measurement.Ber)||!double.IsFinite(measurement.TemperatureC)||!double.IsFinite(measurement.PowerFactor))throw new InvalidDataException("Шлюз вернул некорректные числовые данные.");
+        measurement.Timestamp=measurement.Timestamp==default?DateTime.UtcNow:measurement.Timestamp;measurement.ScenarioKey=string.IsNullOrWhiteSpace(measurement.ScenarioKey)?request.scenario:measurement.ScenarioKey;measurement.Severity=Math.Clamp(measurement.Severity,0,100);measurement.Source=string.IsNullOrWhiteSpace(measurement.Source)?"RadioTwin Bench Gateway":measurement.Source;return measurement;
     }
 
     public BenchPrediction Predict(WorkspaceContext context,BenchMeasurement measurement)
@@ -60,8 +83,13 @@ public sealed class TestBenchService
 
     public async Task ExportProtocolAsync(string path,TestBenchDocument limits,CancellationToken cancellationToken=default)
     {
-        var protocol=new{Format="RadioTwinTestBenchProtocol",Version=1,Transport="TCP/SCPI line protocol",Queries=new[]{"MEAS:SIGNAL_DBM?","MEAS:SNR_DB?","MEAS:BER?","MEAS:TEMP_C?","MEAS:POWER_FACTOR?"},CsvColumns=new[]{"timestamp","source","scenario","severity","signal_dbm","snr_db","ber","temperature_c","power_factor"},Acceptance=new{limits.MinSignalDbm,limits.MinSnrDb,limits.MaxBer,limits.MaxTemperatureC,limits.MinPowerFactor},Statistics=new{PredictionInterval=.97,CalibrationFraction=.70,Validation="chronological holdout",Reliability="Wilson 97% interval"}};
-        await File.WriteAllTextAsync(path,JsonSerializer.Serialize(protocol,new JsonSerializerOptions{WriteIndented=true}),new UTF8Encoding(false),cancellationToken);
+        await using var stream=File.Create(path);await ExportProtocolAsync(stream,limits,cancellationToken);
+    }
+
+    public async Task ExportProtocolAsync(Stream stream,TestBenchDocument limits,CancellationToken cancellationToken=default)
+    {
+        var protocol=new{Format="RadioTwinTestBenchProtocol",Version=2,Transport=new[]{"TCP/SCPI","HTTP Bench Gateway","CSV"},Endpoint=new{limits.Host,limits.Port,limits.GatewayUrl},Queries=new{Idn=limits.Scpi.IdnCommand,Signal=limits.Scpi.SignalCommand,Snr=limits.Scpi.SnrCommand,Ber=limits.Scpi.BerCommand,Temperature=limits.Scpi.TemperatureCommand,PowerFactor=limits.Scpi.PowerFactorCommand},CsvColumns=new[]{"timestamp","source","scenario","severity","signal_dbm","snr_db","ber","temperature_c","power_factor"},Acceptance=new{limits.MinSignalDbm,limits.MinSnrDb,limits.MaxBer,limits.MaxTemperatureC,limits.MinPowerFactor},Statistics=new{PredictionInterval=.97,CalibrationFraction=.70,Validation="chronological holdout",Reliability="Wilson 97% interval"}};
+        await JsonSerializer.SerializeAsync(stream,protocol,new JsonSerializerOptions{WriteIndented=true},cancellationToken);await stream.FlushAsync(cancellationToken);
     }
 
     private static BenchMetricValidation Metric(string name,string unit,IReadOnlyList<BenchMeasurement> measured,IReadOnlyList<BenchPrediction> predicted,int split,Func<BenchMeasurement,BenchPrediction,double> measuredValue,Func<BenchMeasurement,BenchPrediction,double> predictedValue,double minimumHalfWidth)

@@ -9,8 +9,22 @@ public sealed class EngineeringAnalysisService
 {
     private readonly SimulationEngine _engine=new();
     public IReadOnlyList<ScenarioSweepPoint> Sweep(IEnumerable<ComponentNode> nodes,IEnumerable<Connection> connections,string scenarioKey)
+        => Sweep(nodes,connections,new ScenarioState{Key=scenarioKey,Name=scenarioKey});
+
+    public IReadOnlyList<ScenarioSweepPoint> Sweep(IEnumerable<ComponentNode> nodes,IEnumerable<Connection> connections,ScenarioState scenario)
     {
-        var result=new List<ScenarioSweepPoint>();for(var severity=0;severity<=100;severity+=5){var scenarios=new[]{new ScenarioState{Key=scenarioKey,Enabled=severity>0,Severity=severity}};var value=_engine.Evaluate(nodes.ToList(),connections.ToList(),scenarios,severity/5.0);result.Add(new(severity,value.SignalDbm,value.SnrDb,value.Ber,value.MaxTemperature,value.PowerFactor,value.Health));}return result;
+        var nodeList=nodes.ToList();var edgeList=connections.ToList();var result=new List<ScenarioSweepPoint>();
+        for(var severity=0;severity<=100;severity+=5)
+        {
+            var sweepScenario=new ScenarioState
+            {
+                Key=scenario.Key,Name=scenario.Name,Enabled=severity>0,Severity=severity,
+                TargetNodeId=scenario.TargetNodeId,TargetReference=scenario.TargetReference
+            };
+            var value=_engine.Evaluate(nodeList,edgeList,[sweepScenario],severity/5.0);
+            result.Add(new(severity,value.SignalDbm,value.SnrDb,value.Ber,value.MaxTemperature,value.PowerFactor,value.Health));
+        }
+        return result;
     }
     public IReadOnlyList<VerificationItem> Verify(IEnumerable<ComponentNode> nodes,IEnumerable<Connection> connections,SchematicDocument schematic,PcbDocument pcb,Assembly3DDocument assembly)
     {

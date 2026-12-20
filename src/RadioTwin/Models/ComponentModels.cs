@@ -34,6 +34,9 @@ public sealed class ComponentNode : ObservableObject
     private bool _isFailed;
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string SourceComponentId { get; set; } = "";
+    public string Reference { get; set; } = "";
+    public string SourceKind { get; set; } = "manual";
     public string Type { get; set; } = "";
     public string Name { get => _name; set => Set(ref _name, value); }
     public string Symbol { get; set; } = "";
@@ -48,6 +51,7 @@ public sealed class ComponentNode : ObservableObject
     public ObservableCollection<ComponentParameter> Parameters { get; set; } = [];
 
     public double Get(string key, double fallback = 0) => Parameters.FirstOrDefault(p => p.Key == key)?.Value ?? fallback;
+    public override string ToString() => string.IsNullOrWhiteSpace(Reference) ? Name : $"{Reference} · {Name}";
 }
 
 public sealed class Connection
@@ -61,6 +65,8 @@ public sealed class ScenarioState : ObservableObject
 {
     private bool _enabled;
     private double _severity = 50;
+    private string _targetNodeId = "";
+    private string _targetReference = "";
     public string Key { get; set; } = "";
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
@@ -68,13 +74,15 @@ public sealed class ScenarioState : ObservableObject
     public string Color { get; set; } = "#F0B35A";
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public double Severity { get => _severity; set => Set(ref _severity, value); }
+    public string TargetNodeId { get => _targetNodeId; set => Set(ref _targetNodeId, value); }
+    public string TargetReference { get => _targetReference; set => Set(ref _targetReference, value); }
     public override string ToString() => Name;
 }
 
 public sealed class ProjectDocument
 {
     public string Format { get; set; } = "RadioTwinProject";
-      public int Version { get; set; } = 15;
+      public int Version { get; set; } = 16;
     public string ProjectName { get; set; } = "Новый проект";
     public DateTime SavedAt { get; set; } = DateTime.UtcNow;
     public List<ComponentNode> Nodes { get; set; } = [];

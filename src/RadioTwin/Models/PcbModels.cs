@@ -50,6 +50,10 @@ public sealed class PcbTrack
     public string NetName { get; set; } = "";
     public string DifferentialPairId { get; set; } = "";
     public string PairPolarity { get; set; } = "";
+    public string StartFootprintId { get; set; } = "";
+    public string StartPadNumber { get; set; } = "";
+    public string EndFootprintId { get; set; } = "";
+    public string EndPadNumber { get; set; } = "";
 }
 
 public sealed class PcbVia

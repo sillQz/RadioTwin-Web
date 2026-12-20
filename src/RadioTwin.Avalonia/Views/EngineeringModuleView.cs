@@ -28,15 +28,36 @@ public sealed class EngineeringModuleView : UserControl
     }
     private void Rf()
     {
-        var service=new RfEngineeringService();var result=service.Calculate(2400,4.2,1.6,3.1,35,50,50,0,1,20,3,3);var sweep=service.Sweep(2400,1000,4.2,1.6,3.1,35,50,50,0);
+        _state.SynchronizeEngineeringModel();
+        var source=_state.Nodes.FirstOrDefault(x=>x.Type=="source");
+        var antennas=_state.Nodes.Where(x=>x.Type=="antenna").ToList();
+        var channel=_state.Nodes.FirstOrDefault(x=>x.Type=="channel");
+        var dielectric=_state.Pcb.Stackup.FirstOrDefault(x=>x.IsEnabled&&x.Kind.Equals("Dielectric",StringComparison.OrdinalIgnoreCase));
+        var copper=_state.Pcb.Stackup.FirstOrDefault(x=>x.IsEnabled&&x.Kind.Equals("Copper",StringComparison.OrdinalIgnoreCase));
+        var constrainedNets=_state.Pcb.NetConstraints.Where(x=>x.TargetImpedanceOhm>0).Select(x=>x.NetName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var rfTracks=_state.Pcb.Tracks.Where(x=>constrainedNets.Count==0||constrainedNets.Contains(x.NetName)).ToList();
+        var frequency=source?.Get("frequency",433)??433;
+        var er=dielectric?.RelativePermittivity>1?dielectric.RelativePermittivity:4.2;
+        var height=dielectric?.ThicknessMm>0?dielectric.ThicknessMm:_state.Pcb.Thickness;
+        var width=rfTracks.Count>0?rfTracks.Average(x=>x.Width):3.1;
+        var copperUm=(copper?.ThicknessMm??.035)*1000;
+        var length=rfTracks.Count>0?rfTracks.Sum(x=>Math.Sqrt(Math.Pow(x.EndX-x.StartX,2)+Math.Pow(x.EndY-x.StartY,2))):50;
+        var load=_state.Pcb.NetConstraints.FirstOrDefault(x=>x.TargetImpedanceOhm>0)?.TargetImpedanceOhm??50;
+        var distance=channel?.Get("distance",1)??1;
+        var txPower=source?.Get("level",10)??10;
+        var txGain=antennas.FirstOrDefault()?.Get("gain",0)??0;
+        var rxGain=antennas.Skip(1).FirstOrDefault()?.Get("gain",txGain)??txGain;
+        var service=new RfEngineeringService();var result=service.Calculate(frequency,er,height,width,copperUm,length,load,0,distance,txPower,txGain,rxGain);var sweep=service.Sweep(frequency,Math.Max(10,frequency*.25),er,height,width,copperUm,length,load,0);
         _content.Children.Add(Metrics(("Z₀",$"{result.CharacteristicImpedanceOhm:F2} Ω"),("КСВН",$"{result.Vswr:F2}"),("S11",$"{-result.ReturnLossDb:F1} dB"),("Prx",$"{result.ReceivedPowerDbm:F1} dBm")));
-        _content.Children.Add(Info("Частотный sweep",$"{sweep.Count} точек · {sweep.Min(p=>p.S11Db):F1}…{sweep.Max(p=>p.S11Db):F1} dB S11\nПотери проводника {result.ConductorLossDb:F2} dB · задержка {result.DelayPs/1000:F2} нс"));_state.Status="RF-модель пересчитана";
+        _content.Children.Add(Info("Частотный sweep",$"{sweep.Count} точек · {sweep.Min(p=>p.S11Db):F1}…{sweep.Max(p=>p.S11Db):F1} dB S11\nПотери проводника {result.ConductorLossDb:F2} dB · задержка {result.DelayPs/1000:F2} нс\nИсходные данные: {frequency:F1} МГц · дорожка {length:F1} мм / {width:F2} мм · Er {er:F2} · {distance:F2} км"));_state.Status="RF-модель пересчитана из схемы и PCB";
     }
     private void Analysis()
     {
-        var service=new EngineeringAnalysisService();var key=_state.Scenarios.FirstOrDefault(s=>s.Enabled)?.Key??"interference";var points=service.Sweep(_state.Nodes,_state.Connections,key);var first=points[0];var last=points[^1];
+        var sync=_state.SynchronizeEngineeringModel();var service=new EngineeringAnalysisService();var scenario=_state.Scenarios.FirstOrDefault(s=>s.Enabled)??_state.Scenarios.FirstOrDefault(s=>s.Key=="interference")??new ScenarioState{Key="interference",Name="Внешняя помеха"};var points=service.Sweep(_state.Nodes,_state.Connections,scenario);var first=points[0];var last=points[^1];
+        var verification=service.Verify(_state.Nodes,_state.Connections,_state.Schematic,_state.Pcb,_state.Assembly);var errors=verification.Count(x=>x.Severity=="ERROR");var warnings=verification.Count(x=>x.Severity=="WARN");
         _content.Children.Add(Metrics(("ТОЧЕК",points.Count.ToString()),("SNR 0%",$"{first.SnrDb:F1} dB"),("SNR 100%",$"{last.SnrDb:F1} dB"),("T MAX",$"{points.Max(p=>p.TemperatureC):F1} °C")));
-        _content.Children.Add(Info("Активный сценарий",$"{key}\nBER: {first.Ber:0.00E+0} → {last.Ber:0.00E+0}\nСостояние при 100%: {last.Health}"));_state.Status="Сценарный sweep завершён";
+        _content.Children.Add(Info("Активный сценарий",$"{scenario.Name}"+(string.IsNullOrWhiteSpace(scenario.TargetReference)?"":$" → {scenario.TargetReference}")+ $"\nBER: {first.Ber:0.00E+0} → {last.Ber:0.00E+0}\nСостояние при 100%: {last.Health}"));
+        _content.Children.Add(Info("Сквозная верификация",$"{sync?.ToString()??_state.ModelSyncSummary}\nERROR {errors} · WARN {warnings} · PASS {verification.Count-errors-warnings}\n"+string.Join("\n",verification.Select(x=>$"[{x.Severity}] {x.Area} / {x.Check}: {x.Result}"))));_state.Status=$"Анализ завершён · ERROR {errors} · WARN {warnings}";
     }
     private void Solvers()
     {

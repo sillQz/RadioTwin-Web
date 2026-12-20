@@ -42,6 +42,7 @@ public sealed class PcbDesignService
             if(!copperLayers.Contains(track.Layer))issues.Add(new("ERROR","PCB012",$"Дорожка {track.NetName}: неизвестный медный слой {track.Layer}.",track.Id));
             if(Distance(track.StartX,track.StartY,track.EndX,track.EndY)<.01)issues.Add(new("WARN","PCB013",$"Дорожка {track.NetName} имеет нулевую длину.",track.Id));
         }
+        issues.AddRange(new PcbTrackAttachmentService().Validate(pcb));
         foreach(var via in pcb.Vias)
         {
             var rule=ruleService.RuleFor(pcb,via.NetName);
@@ -113,6 +114,8 @@ public sealed class PcbDesignService
             }
         }
         var rats=GetRatsnest(pcb);
+        foreach(var open in rats.Where(x=>pcb.Tracks.Any(t=>SameNet(t.NetName,x.From.NetName))))
+            issues.Add(new("ERROR","PCB033",$"Разрыв ранее разведённой цепи {open.From.NetName}: {open.From.Footprint.Reference}.{open.From.Pad.Number} ↔ {open.To.Footprint.Reference}.{open.To.Pad.Number}. Возможно, footprint был перемещён без сохранения привязки.",open.From.Footprint.Id));
         foreach(var constraint in pcb.NetConstraints.Where(x=>x.IsCritical))
         {
             var opens=rats.Count(x=>string.Equals(x.From.NetName,constraint.NetName,StringComparison.OrdinalIgnoreCase));

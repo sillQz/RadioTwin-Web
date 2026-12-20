@@ -11,6 +11,7 @@ public sealed class SimulationEngine
         double time)
     {
         double S(string key) => scenarios.FirstOrDefault(s => s.Key == key && s.Enabled)?.Severity / 100.0 ?? 0;
+        ScenarioState? Scenario(string key) => scenarios.FirstOrDefault(s => s.Key == key && s.Enabled);
 
         var source = nodes.FirstOrDefault(n => n.Type == "source" && n.Enabled);
         var signal = source?.Get("level", -120) ?? -120;
@@ -24,6 +25,15 @@ public sealed class SimulationEngine
         var powerFactor = 1 - .95 * S("powerLoss");
         var path = BuildSignalPath(source?.Id, nodes, connections);
         var activeNodes = path.Count > 0 ? path : nodes.Where(n => n.Enabled).ToList();
+        var failureScenario = Scenario("componentFailure");
+        var componentFailure = S("componentFailure");
+        var targetedFailure = failureScenario is null ? null :
+            nodes.FirstOrDefault(x => x.Id == failureScenario.TargetNodeId) ??
+            nodes.FirstOrDefault(x => x.Reference == failureScenario.TargetReference);
+        var overheatScenario = Scenario("overheat");
+        var targetedOverheat = overheatScenario is null ? null :
+            nodes.FirstOrDefault(x => x.Id == overheatScenario.TargetNodeId) ??
+            nodes.FirstOrDefault(x => x.Reference == overheatScenario.TargetReference);
 
         for (var index = 0; index < activeNodes.Count; index++)
         {
@@ -35,15 +45,17 @@ public sealed class SimulationEngine
                 continue;
             }
 
-            var componentFailure = S("componentFailure");
             var failureIndex = (int)(time / 4) % Math.Max(1, activeNodes.Count);
-            if (componentFailure > 0 && index == failureIndex)
+            var nodeFailed = componentFailure > 0 &&
+                             (targetedFailure is not null ? node.Id == targetedFailure.Id : index == failureIndex);
+            if (nodeFailed)
             {
-                signal -= 35 * componentFailure;
                 failed.Add(node.Id);
+                if (node.Type == "power") powerFactor *= Math.Max(.02, 1 - componentFailure);
             }
 
-            var heat = 35 * S("overheat") + Math.Max(0, node.Get("power") * 1.4) + 2 * Math.Sin(time * .3 + index);
+            var localOverheat = targetedOverheat is null || targetedOverheat.Id == node.Id ? S("overheat") : 0;
+            var heat = 35 * localOverheat + Math.Max(0, node.Get("power") * 1.4) + 2 * Math.Sin(time * .3 + index);
             maximumTemperature = Math.Max(maximumTemperature, node.Temperature + heat);
 
             switch (node.Type)
@@ -88,10 +100,24 @@ public sealed class SimulationEngine
                     if (signal > node.Get("fullScale", 10)) distortion += signal - node.Get("fullScale", 10);
                     break;
             }
+            if (nodeFailed)
+                signal -= node.Type is "source" or "power" ? 70 * componentFailure : 35 * componentFailure;
+        }
+
+        if (componentFailure > 0 && targetedFailure is not null && failed.Add(targetedFailure.Id))
+        {
+            signal -= targetedFailure.Type is "source" or "power" ? 70 * componentFailure : 12 * componentFailure;
+            if (targetedFailure.Type == "power") powerFactor *= Math.Max(.02, 1 - componentFailure);
         }
 
         signal -= 48 * S("weakSignal");
-        signal -= 24 * S("antennaDamage");
+        var antennaDamage = Scenario("antennaDamage");
+        if (antennaDamage is not null)
+        {
+            var target = nodes.FirstOrDefault(x => x.Id == antennaDamage.TargetNodeId) ??
+                         nodes.FirstOrDefault(x => x.Type == "antenna");
+            if (target is not null) signal -= 24 * S("antennaDamage");
+        }
         if (S("movement") > 0)
         {
             signal += 8 * S("movement") * Math.Sin(time * 2.3) + 4 * S("movement") * Math.Sin(time * .43);
@@ -112,7 +138,11 @@ public sealed class SimulationEngine
         if (failed.Count > 0 || powerFactor < .3 || ber > .12)
         {
             health = "ОТКАЗ";
-            detail = "функция изделия нарушена";
+            var failedNames = string.Join(", ", nodes.Where(x => failed.Contains(x.Id))
+                .Select(x => string.IsNullOrWhiteSpace(x.Reference) ? x.Name : x.Reference));
+            detail = string.IsNullOrWhiteSpace(failedNames)
+                ? "функция изделия нарушена"
+                : $"функция изделия нарушена: отказ {failedNames}";
         }
         else if (snr < 10 || maximumTemperature > 75 || distortion > 6 || ber > .01)
         {

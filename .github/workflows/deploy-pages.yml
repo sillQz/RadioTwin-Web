@@ -32,6 +32,9 @@ jobs:
       - name: Restore
         run: dotnet restore src/RadioTwin.Browser/RadioTwin.Browser.csproj
 
+      - name: Run engineering regression checks
+        run: dotnet run --project tests/RadioTwin.Regression/RadioTwin.Regression.csproj -c Release
+
       - name: Publish WebAssembly
         run: dotnet publish src/RadioTwin.Browser/RadioTwin.Browser.csproj -c Release --no-restore -o artifacts/site
 

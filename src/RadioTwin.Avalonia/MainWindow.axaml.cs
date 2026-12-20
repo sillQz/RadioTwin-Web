@@ -21,7 +21,7 @@ public partial class MainView : UserControl
         DataContext = state;
         if (OperatingSystem.IsBrowser())
         {
-            RuntimeText.Text = "CORE 0.21.1 · WASM · net10.0";
+            RuntimeText.Text = "CORE 0.22.0 · WASM · net10.0";
             EngineLine1.Text = "Схема · PCB · 3D";
             EngineLine2.Text = "DRC · FEA · RF";
         }
@@ -54,6 +54,7 @@ public partial class MainView : UserControl
         if (view is PcbView pcb) pcb.Render();
         if (view is Assembly3DView assembly) assembly.RefreshFromProject();
         if (view is MultiphysicsView multiphysics) multiphysics.RefreshFromProject();
+        if (view is TestBenchView testBench) testBench.RefreshFromProject();
         WorkspaceHost.Content = view;
         _state.Status = "Открыто рабочее пространство: " + key +
                         (OperatingSystem.IsBrowser() ? " · WEB: локальное моделирование" : "");
@@ -132,6 +133,6 @@ public partial class MainView : UserControl
         _views["rf"] = new EngineeringModuleView("rf", _state);
         _views["analysis"] = new EngineeringModuleView("analysis", _state);
         _views["solvers"] = new MultiphysicsView(_state);
-        _views["testbench"] = new EngineeringModuleView("testbench", _state);
+        _views["testbench"] = new TestBenchView(_state);
     }
 }

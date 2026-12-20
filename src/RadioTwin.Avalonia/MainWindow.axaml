@@ -7,7 +7,7 @@
       <Grid ColumnDefinitions="224,*,Auto" Margin="20,0">
         <StackPanel VerticalAlignment="Center">
           <TextBlock Text="RadioTwin" FontSize="21" FontWeight="Bold" />
-          <TextBlock Text="AVALONIA · 0.21.1 · DESKTOP / WEB" Classes="muted" FontSize="10" />
+          <TextBlock Text="AVALONIA · 0.22.0 · DESKTOP / WEB" Classes="muted" FontSize="10" />
         </StackPanel>
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
           <TextBlock Text="{Binding ProjectName}" FontSize="16" FontWeight="SemiBold" />
@@ -50,7 +50,7 @@
       <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,0">
         <TextBlock Text="● AVALONIA" Foreground="#42D9B7" FontSize="10" VerticalAlignment="Center" />
         <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="18,0" />
-        <TextBlock x:Name="RuntimeText" Grid.Column="2" Text="CORE 0.21.1 · net8.0" Classes="muted" FontSize="10" VerticalAlignment="Center" />
+        <TextBlock x:Name="RuntimeText" Grid.Column="2" Text="CORE 0.22.0 · net8.0" Classes="muted" FontSize="10" VerticalAlignment="Center" />
       </Grid>
     </Border>
   </Grid>

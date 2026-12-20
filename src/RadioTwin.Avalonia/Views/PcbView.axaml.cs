@@ -26,6 +26,7 @@ public partial class PcbView : UserControl
     private readonly CamDfmService _cam = new();
     private readonly PcbRuleService _rules = new();
     private readonly PcbConnectivityService _connectivity = new();
+    private readonly PcbTrackAttachmentService _attachments = new();
     private readonly DesignCrossProbeService _crossProbe = new();
     private readonly Stack<string> _undo = [];
     private readonly Stack<string> _redo = [];
@@ -37,6 +38,7 @@ public partial class PcbView : UserControl
     private Point _dragOffset;
     private string? _dragSnapshot;
     private (double X, double Y)? _routePoint;
+    private PcbPadAnchor? _routePointAnchor;
     private string _routeNet = "GND";
     private string _routeLayer = "F.Cu";
     private string? _routeSnapshot;
@@ -60,6 +62,8 @@ public partial class PcbView : UserControl
         RefreshAdvancedPanel();
         if (state.Pcb.Footprints.Count == 0 && state.Schematic.Components.Count > 0)
             _eco.Synchronize(state.Schematic, state.Pcb);
+        var migratedAnchors = _attachments.BindNearbyLegacyEndpoints(state.Pcb);
+        if (migratedAnchors > 0) state.Status = $"PCB: восстановлено привязок дорожек к площадкам {migratedAnchors}";
         SetTool(PcbTool.Select);
         Render();
         CheckDrc();
@@ -131,6 +135,7 @@ public partial class PcbView : UserControl
         {
             _dragFootprint.X = Math.Clamp(Snap(point.X - _dragOffset.X), 0, _state.Pcb.Width);
             _dragFootprint.Y = Math.Clamp(Snap(point.Y - _dragOffset.Y), 0, _state.Pcb.Height);
+            _attachments.UpdateAnchoredEndpoints(_state.Pcb, _dragFootprint);
             Render();
             CheckDrc();
             return;
@@ -147,7 +152,8 @@ public partial class PcbView : UserControl
             _dragFootprint = null;
             if (_dragSnapshot is not null) CommitSnapshot(_dragSnapshot);
             _dragSnapshot = null;
-            _state.Status = $"{moved.Reference}: X {moved.X:F2}, Y {moved.Y:F2} мм";
+            var attached = _state.Pcb.Tracks.Count(x => x.StartFootprintId == moved.Id || x.EndFootprintId == moved.Id);
+            _state.Status = $"{moved.Reference}: X {moved.X:F2}, Y {moved.Y:F2} мм · обновлено привязанных дорожек {attached}";
             Render(); CheckDrc();
         }
     }
@@ -173,6 +179,7 @@ public partial class PcbView : UserControl
         {
             _routeSnapshot = Snapshot();
             _routePoint = pos;
+            _routePointAnchor = new(footprint.Id, pad.Number);
             _routeNet = net;
             _routeLayer = CurrentLayer;
             NetNameBox.Text = net;
@@ -187,7 +194,7 @@ public partial class PcbView : UserControl
                 e.Handled = true;
                 return;
             }
-            AddRouteSegment(pos);
+            AddRouteSegment(pos, new(footprint.Id, pad.Number));
             FinishRoute(true);
         }
         Render(); UpdateRoutePreview(pos); e.Handled = true;
@@ -199,6 +206,7 @@ public partial class PcbView : UserControl
         {
             _routeSnapshot = Snapshot();
             _routePoint = point;
+            _routePointAnchor = null;
             _routeNet = NetName;
             _routeLayer = CurrentLayer;
             ApplyRuleToInputs(_routeNet);
@@ -208,7 +216,7 @@ public partial class PcbView : UserControl
         Render(); CheckDrc();
     }
 
-    private void AddRouteSegment((double X, double Y) end)
+    private void AddRouteSegment((double X, double Y) end, PcbPadAnchor endAnchor = default)
     {
         if (_routePoint is null) return;
         var start = _routePoint.Value;
@@ -220,15 +228,23 @@ public partial class PcbView : UserControl
             if(pair is null){pair=new(){Name=$"PAIR{_state.Pcb.DifferentialPairs.Count+1}",PositiveNet=_routeNet,NegativeNet=negative,Width=TrackWidth,Gap=PairGap,Layer=_routeLayer};_state.Pcb.DifferentialPairs.Add(pair);}
             var offset=_router.OffsetPair(routed.Points,TrackWidth+PairGap);AddTracks(offset.Positive,_routeNet,pair.Id,"+");AddTracks(offset.Negative,negative,pair.Id,"-");
         }
-        else AddTracks(routed.Points,_routeNet,"","");
+        else AddTracks(routed.Points,_routeNet,"","",_routePointAnchor,endAnchor.IsEmpty?null:endAnchor);
         if(routed.ShovedTracks>0)_state.Status=$"Push & Shove: смещено дорожек {routed.ShovedTracks}";else if(routed.UsedDetour)_state.Status="Маршрут проложен в обход препятствия";
         _routePoint = end;
+        _routePointAnchor = endAnchor.IsEmpty ? null : endAnchor;
         CheckDrc();
     }
 
-    private void AddTracks(IReadOnlyList<PcbPoint> points,string net,string pairId,string polarity)
+    private void AddTracks(IReadOnlyList<PcbPoint> points,string net,string pairId,string polarity,
+        PcbPadAnchor? startAnchor=null,PcbPadAnchor? endAnchor=null)
     {
-        for(var i=0;i<points.Count-1;i++)_state.Pcb.Tracks.Add(new PcbTrack{StartX=points[i].X,StartY=points[i].Y,EndX=points[i+1].X,EndY=points[i+1].Y,Width=TrackWidth,Layer=_routeLayer,NetName=net,DifferentialPairId=pairId,PairPolarity=polarity});
+        for(var i=0;i<points.Count-1;i++)
+        {
+            var track=new PcbTrack{StartX=points[i].X,StartY=points[i].Y,EndX=points[i+1].X,EndY=points[i+1].Y,Width=TrackWidth,Layer=_routeLayer,NetName=net,DifferentialPairId=pairId,PairPolarity=polarity};
+            if(i==0&&startAnchor is { } start&&!start.IsEmpty)_attachments.AnchorStart(track,start);
+            if(i==points.Count-2&&endAnchor is { } end&&!end.IsEmpty)_attachments.AnchorEnd(track,end);
+            _state.Pcb.Tracks.Add(track);
+        }
     }
 
     private void PlaceVia((double X, double Y) point)
@@ -277,6 +293,7 @@ public partial class PcbView : UserControl
         if (_routePoint is null) return;
         if (commit && _routeSnapshot is not null) CommitSnapshot(_routeSnapshot);
         _routePoint = null; _routeSnapshot = null; _routePreview = null;
+        _routePointAnchor = null;
         _state.Status = commit ? $"Дорожка {_routeNet} завершена" : "Трассировка отменена";
         SetTool(PcbTool.Route); Render(); CheckDrc();
     }
@@ -286,6 +303,7 @@ public partial class PcbView : UserControl
         if (_routePoint is not null && _routeSnapshot is not null)
         {
             Restore(_routeSnapshot); _routePoint = null; _routeSnapshot = null;
+            _routePointAnchor = null;
         }
         _zonePoints.Clear(); _zoneEdgePreview=null; _zoneSnapshot=null; Render(); CheckDrc();
     }
@@ -308,8 +326,9 @@ public partial class PcbView : UserControl
     {
         var before = Snapshot();
         var result = _eco.Synchronize(_state.Schematic, _state.Pcb);
+        var anchors = _attachments.BindNearbyLegacyEndpoints(_state.Pcb);
         CommitSnapshot(before);
-        _state.Status = "ECO схема ↔ PCB: " + result;
+        _state.Status = "ECO схема ↔ PCB: " + result + $" · привязок дорожек {anchors}";
         SelectObject(null); Render(); CheckDrc();
     }
 
@@ -319,7 +338,9 @@ public partial class PcbView : UserControl
         foreach (var pair in _pcb.GetRatsnest(_state.Pcb))
         {
             var route=_router.Route(_state.Pcb,new(pair.From.X,pair.From.Y),new(pair.To.X,pair.To.Y),CurrentLayer,pair.From.NetName,TrackWidth,_rules.RuleFor(_state.Pcb,pair.From.NetName).Clearance,GridStep,true);
-            for(var i=0;i<route.Points.Count-1;i++)_state.Pcb.Tracks.Add(new PcbTrack{StartX=route.Points[i].X,StartY=route.Points[i].Y,EndX=route.Points[i+1].X,EndY=route.Points[i+1].Y,Width=TrackWidth,Layer=CurrentLayer,NetName=pair.From.NetName});
+            var oldLayer=_routeLayer;_routeLayer=CurrentLayer;
+            AddTracks(route.Points,pair.From.NetName,"","",new(pair.From.Footprint.Id,pair.From.Pad.Number),new(pair.To.Footprint.Id,pair.To.Pad.Number));
+            _routeLayer=oldLayer;
         }
         CommitSnapshot(before); _state.Status = $"Автотрасса: {_state.Pcb.Tracks.Count} сегментов"; Render(); CheckDrc();
     }
@@ -371,7 +392,10 @@ public partial class PcbView : UserControl
     private void RotateSelected()
     {
         if (_selected is not PcbFootprint footprint) return;
-        var before = Snapshot(); footprint.Rotation = (footprint.Rotation + 90) % 360; CommitSnapshot(before); Render(); CheckDrc(); UpdateInspector();
+        var before = Snapshot(); footprint.Rotation = (footprint.Rotation + 90) % 360;
+        var attached=_attachments.UpdateAnchoredEndpoints(_state.Pcb,footprint);
+        CommitSnapshot(before); Render(); CheckDrc(); UpdateInspector();
+        _state.Status=$"{footprint.Reference}: поворот {footprint.Rotation:F0}° · обновлено концов дорожек {attached}";
     }
 
     private void DeleteSelected()
@@ -380,7 +404,10 @@ public partial class PcbView : UserControl
         var before = Snapshot();
         switch (_selected)
         {
-            case PcbFootprint f: _state.Pcb.Footprints.Remove(f); break;
+            case PcbFootprint f:
+                foreach(var track in _state.Pcb.Tracks.Where(x=>x.StartFootprintId==f.Id||x.EndFootprintId==f.Id).ToList())_state.Pcb.Tracks.Remove(track);
+                _state.Pcb.Footprints.Remove(f);
+                break;
             case PcbTrack t: _state.Pcb.Tracks.Remove(t); break;
             case PcbVia v: _state.Pcb.Vias.Remove(v); break;
             case PcbCopperZone z: _state.Pcb.Zones.Remove(z); break;
@@ -420,7 +447,7 @@ public partial class PcbView : UserControl
         switch (_selected)
         {
             case PcbFootprint f: SelectedTitle.Text = $"{f.Reference} · {f.Name}"; SelectedDetails.Text = $"Footprint · {f.Side}\nX {f.X:F2}  Y {f.Y:F2} мм · {f.Rotation:F0}° · {f.Pads.Count} pads"; break;
-            case PcbTrack t: SelectedTitle.Text = $"Дорожка · {t.NetName}"; SelectedDetails.Text = $"{t.Layer} · ширина {t.Width:F2} мм\n({t.StartX:F2}; {t.StartY:F2}) → ({t.EndX:F2}; {t.EndY:F2})"; break;
+            case PcbTrack t: SelectedTitle.Text = $"Дорожка · {t.NetName}"; SelectedDetails.Text = $"{t.Layer} · ширина {t.Width:F2} мм\n({t.StartX:F2}; {t.StartY:F2}) → ({t.EndX:F2}; {t.EndY:F2})\nЯкоря: {AnchorText(t.StartFootprintId,t.StartPadNumber)} → {AnchorText(t.EndFootprintId,t.EndPadNumber)}"; break;
             case PcbVia v: SelectedTitle.Text = $"Via · {v.NetName}"; SelectedDetails.Text = $"X {v.X:F2}  Y {v.Y:F2} мм\nØ {v.Diameter:F2} · сверло {v.Drill:F2} мм · сквозная"; break;
             case PcbCopperZone z: SelectedTitle.Text = $"Зона · {z.NetName}"; SelectedDetails.Text = $"{z.Layer} · {z.Width:F2} × {z.Height:F2} мм\nЗазор {z.Clearance:F2} мм"; break;
             default: SelectedTitle.Text = "Ничего"; SelectedDetails.Text = "Выберите объект на плате"; break;
@@ -601,7 +628,7 @@ public partial class PcbView : UserControl
     private void Restore(string json) { _state.Pcb = JsonSerializer.Deserialize<PcbDocument>(json, _json) ?? new PcbDocument();_stackup.EnsureDefault(_state.Pcb);_rules.EnsureDefaults(_state.Pcb);_selected = null;RefreshLayers();RefreshAdvancedPanel(); }
     private void Undo() { CancelRouteStateOnly(); if (_undo.Count == 0) return; _redo.Push(Snapshot()); Restore(_undo.Pop()); _state.Status = "Изменение PCB отменено"; Render(); CheckDrc(); }
     private void Redo() { CancelRouteStateOnly(); if (_redo.Count == 0) return; _undo.Push(Snapshot()); Restore(_redo.Pop()); _state.Status = "Изменение PCB повторено"; Render(); CheckDrc(); }
-    private void CancelRouteStateOnly() { _routePoint = null; _routeSnapshot = null; _zonePoints.Clear(); _zoneEdgePreview=null; }
+    private void CancelRouteStateOnly() { _routePoint = null; _routePointAnchor = null; _routeSnapshot = null; _zonePoints.Clear(); _zoneEdgePreview=null; }
 
     private (double X, double Y) BoardPoint(Point screen) => (Snap((screen.X - BoardMargin) / Scale), Snap((screen.Y - BoardMargin) / Scale));
     private bool InsideBoard((double X, double Y) p) => p.X >= 0 && p.Y >= 0 && p.X <= _state.Pcb.Width && p.Y <= _state.Pcb.Height;
@@ -620,6 +647,7 @@ public partial class PcbView : UserControl
     private string NegativeNet => string.IsNullOrWhiteSpace(NegativeNetBox.Text)?NetName+"-":NegativeNetBox.Text.Trim();
     private double PairGap => Math.Max(.05,Parse(PairGapBox.Text,.2));
     private string NextCopperLayer(string layer){var layers=_stackup.CopperLayers(_state.Pcb).Select(x=>x.Name).ToList();if(layers.Count==0)return layer;var index=layers.FindIndex(x=>x.Equals(layer,StringComparison.OrdinalIgnoreCase));return layers[(Math.Max(0,index)+1)%layers.Count];}
+    private string AnchorText(string footprintId,string padNumber){if(string.IsNullOrWhiteSpace(footprintId))return"свободно";var footprint=_state.Pcb.Footprints.FirstOrDefault(x=>x.Id==footprintId);return footprint is null?$"удалено:{padNumber}":$"{footprint.Reference}.{padNumber}";}
     private static string LayerColor(string layer)=>layer switch{"F.Cu"=>"#FF6577","B.Cu"=>"#2F91FF","In1.Cu"=>"#C47AFF","In2.Cu"=>"#F0B35A",_=>"#42D9B7"};
     private static string LayerFill(string layer)=>layer switch{"F.Cu"=>"#3DFF6577","B.Cu"=>"#3D2F91FF","In1.Cu"=>"#3DC47AFF","In2.Cu"=>"#3DF0B35A",_=>"#3D42D9B7"};
     private static double Parse(string? value, double fallback) => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var result) || double.TryParse(value, NumberStyles.Float, CultureInfo.CurrentCulture, out result) ? result : fallback;

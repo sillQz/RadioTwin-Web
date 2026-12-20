@@ -51,6 +51,7 @@ public partial class MultiphysicsView : UserControl
         try
         {
             ApplyStudyEditor();
+            _state.SynchronizeEngineeringModel();
             if (_state.Pcb.Footprints.Count == 0 && _state.Schematic.Components.Count > 0)
                 new PcbEcoService().Synchronize(_state.Schematic, _state.Pcb);
             RunButton.IsEnabled = false;

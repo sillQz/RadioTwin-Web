@@ -97,6 +97,7 @@ public partial class SchematicView : UserControl
         foreach (var component in temporary.Components) ActiveComponents.Add(component);
         foreach (var wire in temporary.Wires) ActiveWires.Add(wire);
         Select(null);
+        _state.SynchronizeEngineeringModel();
         _state.Status = $"Создана схема «{template.Name}» на активном листе";
         Render();
         RefreshNavigation();
@@ -117,6 +118,7 @@ public partial class SchematicView : UserControl
         };
         ActiveComponents.Add(component);
         Select(component);
+        _state.SynchronizeEngineeringModel();
         Render();
         RefreshBom();
         _state.Status = $"Добавлен компонент {component.Reference}";
@@ -152,10 +154,11 @@ public partial class SchematicView : UserControl
     {
         if (_dragCard is null || e.Pointer.Captured != _dragCard) return;
         var point = e.GetPosition(SheetCanvas);
+        var bounds = CardBounds(component);
         component.X = Math.Clamp(Math.Round((_originX + point.X - _dragStart.X) / 10) * 10, 0,
-            SheetCanvas.Width - CardWidth);
+            SheetCanvas.Width - bounds.Width);
         component.Y = Math.Clamp(Math.Round((_originY + point.Y - _dragStart.Y) / 10) * 10, 0,
-            SheetCanvas.Height - CardHeight);
+            SheetCanvas.Height - bounds.Height);
         Canvas.SetLeft(_dragCard, component.X);
         Canvas.SetTop(_dragCard, component.Y);
         _dragMoved |= Math.Abs(component.X - _originX) > .1 || Math.Abs(component.Y - _originY) > .1;
@@ -170,6 +173,7 @@ public partial class SchematicView : UserControl
         if (_dragMoved && _dragBefore is not null) PushUndo(_dragBefore);
         _dragCard = null;
         _dragBefore = null;
+        if (_dragMoved) _state.SynchronizeEngineeringModel();
         Render();
         e.Handled = true;
     }
@@ -209,6 +213,7 @@ public partial class SchematicView : UserControl
             });
         }
         _wireStart = null;
+        if (!duplicate) _state.SynchronizeEngineeringModel();
         Render();
         _state.Status = duplicate ? "Такое соединение уже существует" : "Провод добавлен";
     }
@@ -221,6 +226,7 @@ public partial class SchematicView : UserControl
         SaveUndo();
         _selected.Reference = reference;
         _selected.Value = ValueBox.Text?.Trim() ?? "";
+        _state.SynchronizeEngineeringModel();
         Render();
         RefreshBom();
         _state.Status = "Свойства компонента обновлены";
@@ -230,9 +236,18 @@ public partial class SchematicView : UserControl
     {
         if (_selected is null) return;
         SaveUndo();
+        var oldBounds = CardBounds(_selected);
+        var centerX = _selected.X + oldBounds.Width / 2;
+        var centerY = _selected.Y + oldBounds.Height / 2;
         _selected.Rotation = (_selected.Rotation + 90) % 360;
+        var newBounds = CardBounds(_selected);
+        _selected.X = Math.Clamp(Math.Round((centerX - newBounds.Width / 2) / 10) * 10, 0,
+            SheetCanvas.Width - newBounds.Width);
+        _selected.Y = Math.Clamp(Math.Round((centerY - newBounds.Height / 2) / 10) * 10, 0,
+            SheetCanvas.Height - newBounds.Height);
+        _state.SynchronizeEngineeringModel();
         Render();
-        _state.Status = $"{_selected.Reference}: поворот {_selected.Rotation:F0}°";
+        _state.Status = $"{_selected.Reference}: поворот {_selected.Rotation:F0}° · выводы и провода перестроены";
     }
 
     private void Delete_Click(object? sender, RoutedEventArgs e) => DeleteSelected();
@@ -251,6 +266,7 @@ public partial class SchematicView : UserControl
             ActivePinDirectives.Remove(directive);
         ActiveComponents.Remove(_selected);
         Select(null);
+        _state.SynchronizeEngineeringModel();
         Render();
         RefreshNavigation();
         _state.Status = "Компонент удалён; ECO пометит прежний footprint архивным";
@@ -942,10 +958,11 @@ public partial class SchematicView : UserControl
         foreach (var component in components)
         {
             var selected = component.Id == _selected?.Id;
+            var bounds = CardBounds(component);
             var card = new Border
             {
-                Width = CardWidth,
-                Height = CardHeight,
+                Width = bounds.Width,
+                Height = bounds.Height,
                 CornerRadius = new CornerRadius(9),
                 Background = Brush.Parse(selected ? "#193149" : "#132334"),
                 BorderBrush = Brush.Parse(selected ? "#FFFFFF" : component.Part.Color),
@@ -1088,34 +1105,12 @@ public partial class SchematicView : UserControl
 
     private static Point PinPosition(SchematicComponent component, PartPin pin)
     {
-        var transformed = component.Part.Pins.Select(p => (Pin: p, Side: Rotate(p.Side, component.Rotation))).ToList();
-        var side = transformed.First(x => ReferenceEquals(x.Pin, pin)).Side;
-        var onSide = transformed.Where(x => x.Side == side).ToList();
-        var index = onSide.FindIndex(x => ReferenceEquals(x.Pin, pin));
-        var fraction = (index + 1d) / (onSide.Count + 1);
-        return side switch
-        {
-            PinSide.Left => new Point(component.X, component.Y + CardHeight * fraction),
-            PinSide.Right => new Point(component.X + CardWidth, component.Y + CardHeight * fraction),
-            PinSide.Top => new Point(component.X + CardWidth * fraction, component.Y),
-            _ => new Point(component.X + CardWidth * fraction, component.Y + CardHeight)
-        };
+        var point = SchematicGeometryService.PinPosition(component, pin, CardWidth, CardHeight);
+        return new Point(point.X, point.Y);
     }
 
-    private static PinSide Rotate(PinSide side, double angle)
-    {
-        var value = (int)side;
-        var turns = ((int)Math.Round(angle / 90) % 4 + 4) % 4;
-        for (var i = 0; i < turns; i++)
-            value = value switch
-            {
-                (int)PinSide.Left => (int)PinSide.Top,
-                (int)PinSide.Top => (int)PinSide.Right,
-                (int)PinSide.Right => (int)PinSide.Bottom,
-                _ => (int)PinSide.Left
-            };
-        return (PinSide)value;
-    }
+    private static SchematicGeometryBounds CardBounds(SchematicComponent component) =>
+        SchematicGeometryService.Bounds(CardWidth, CardHeight, component.Rotation);
 
     private void Select(SchematicComponent? component)
     {

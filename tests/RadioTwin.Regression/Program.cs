@@ -1,0 +1,143 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using RadioTwin.Models;
+using RadioTwin.Services;
+
+var passed = 0;
+Run("Schematic rotation transforms pins", TestSchematicRotation);
+Run("PCB anchors follow footprint", TestPcbAnchors);
+Run("PCB DRC detects detached route", TestPcbDrc);
+Run("Schematic synchronizes system model", TestSystemSync);
+Run("Addressable failure affects selected node", TestTargetedFailure);
+await RunAsync("Bench CSV and protocol are stream-safe", TestBenchStreams);
+Console.WriteLine($"RadioTwin regression: {passed}/6 passed");
+return;
+
+void Run(string name, Action test)
+{
+    test(); passed++; Console.WriteLine("PASS " + name);
+}
+
+async Task RunAsync(string name, Func<Task> test)
+{
+    await test(); passed++; Console.WriteLine("PASS " + name);
+}
+
+static void Require(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+static void Near(double actual, double expected, string message, double tolerance = 1e-6) =>
+    Require(Math.Abs(actual - expected) <= tolerance, $"{message}: {actual} != {expected}");
+
+static SchematicComponent Component(string id, string reference, string name, string symbolKind, double x)
+{
+    return new SchematicComponent
+    {
+        Id = id, Reference = reference, Value = name, X = x, Y = 40,
+        Part = new ElectronicPartDefinition
+        {
+            Name = name, SymbolKind = symbolKind, Symbol = "X", Footprint = "TEST",
+            Pins =
+            [
+                new PartPin { Number = "1", Name = "IN", Side = PinSide.Left, ElectricalType = PinElectricalType.Input },
+                new PartPin { Number = "2", Name = "OUT", Side = PinSide.Right, ElectricalType = PinElectricalType.Output }
+            ]
+        }
+    };
+}
+
+static void TestSchematicRotation()
+{
+    var component = Component("u1", "U1", "Amplifier", "Amplifier", 100);
+    component.Y = 200;
+    var pin = component.Part.Pins[0];
+    var before = SchematicGeometryService.PinPosition(component, pin, 142, 78);
+    component.Rotation = 90;
+    var after = SchematicGeometryService.PinPosition(component, pin, 142, 78);
+    var bounds = SchematicGeometryService.Bounds(142, 78, component.Rotation);
+    Near(bounds.Width, 78, "rotated width"); Near(bounds.Height, 142, "rotated height");
+    Require(Math.Abs(after.X - before.X) > 10 || Math.Abs(after.Y - before.Y) > 10,
+        "pin remained at its pre-rotation position");
+}
+
+static (PcbDocument Pcb, PcbFootprint First, PcbTrack Track) Board()
+{
+    var pcb = new PcbDocument();
+    var first = new PcbFootprint { Id = "f1", Reference = "U1", Name = "TEST", X = 10, Y = 10,
+        Pads = [new PcbPad { Number = "1", NetName = "N1", OffsetX = 0, OffsetY = 0 }] };
+    var second = new PcbFootprint { Id = "f2", Reference = "U2", Name = "TEST", X = 30, Y = 10,
+        Pads = [new PcbPad { Number = "1", NetName = "N1", OffsetX = 0, OffsetY = 0 }] };
+    var track = new PcbTrack { Id = "t1", NetName = "N1", Layer = "F.Cu", StartX = 10, StartY = 10, EndX = 30, EndY = 10,
+        StartFootprintId = first.Id, StartPadNumber = "1", EndFootprintId = second.Id, EndPadNumber = "1" };
+    pcb.Footprints.Add(first); pcb.Footprints.Add(second); pcb.Tracks.Add(track);
+    return (pcb, first, track);
+}
+
+static void TestPcbAnchors()
+{
+    var (pcb, first, track) = Board();
+    first.X = 16; first.Y = 13; first.Rotation = 90;
+    var changed = new PcbTrackAttachmentService().UpdateAnchoredEndpoints(pcb, first);
+    Require(changed == 1, "expected one endpoint update");
+    Near(track.StartX, 16, "track start X"); Near(track.StartY, 13, "track start Y");
+}
+
+static void TestPcbDrc()
+{
+    var (pcb, _, track) = Board();
+    track.StartX += 4;
+    var issues = new PcbDesignService().Check(pcb);
+    Require(issues.Any(x => x.Code == "PCB032" && x.Severity == "ERROR"),
+        "detached anchored endpoint was not reported as an error");
+}
+
+static (ObservableCollection<ComponentNode> Nodes, ObservableCollection<Connection> Connections,
+    ObservableCollection<ScenarioState> Scenarios) SyncedModel()
+{
+    var source = Component("src", "G1", "RF Generator", "Generator", 10);
+    source.Part.Properties.Add(new PartProperty { Name = "frequency", Value = "915" });
+    source.Part.Properties.Add(new PartProperty { Name = "level", Value = "12" });
+    var amplifier = Component("amp", "U1", "LNA Amplifier", "Amplifier", 250);
+    var schematic = new SchematicDocument(); schematic.Components.Add(source); schematic.Components.Add(amplifier);
+    schematic.Wires.Add(new SchematicWire { FromComponentId = source.Id, FromPinNumber = "2", ToComponentId = amplifier.Id, ToPinNumber = "1" });
+    var nodes = new ObservableCollection<ComponentNode>(); var connections = new ObservableCollection<Connection>();
+    var scenarios = new ObservableCollection<ScenarioState>
+        { new() { Key = "componentFailure", Name = "Failure" } };
+    var report = new SystemModelSyncService().Synchronize(schematic, nodes, connections, scenarios);
+    Require(report.Components == 2 && report.Connections == 1, "wrong synchronized model size");
+    return (nodes, connections, scenarios);
+}
+
+static void TestSystemSync()
+{
+    var (nodes, connections, scenarios) = SyncedModel();
+    Require(nodes.Any(x => x.Id == "src" && x.Type == "source" && Math.Abs(x.Get("frequency") - 915) < .01),
+        "source properties were not mapped");
+    Require(nodes.Any(x => x.Id == "amp" && x.Type == "amplifier"), "amplifier type was not inferred");
+    Require(connections.Single().FromId == "src" && connections.Single().ToId == "amp", "signal direction was not inferred");
+    Require(scenarios[0].TargetNodeId == "amp", "failure target was not assigned to an engineering block");
+}
+
+static void TestTargetedFailure()
+{
+    var (nodes, connections, scenarios) = SyncedModel();
+    scenarios[0].Enabled = true; scenarios[0].Severity = 100; scenarios[0].TargetNodeId = "amp"; scenarios[0].TargetReference = "U1";
+    var result = new SimulationEngine().Evaluate(nodes.ToList(), connections.ToList(), scenarios.ToList(), 1);
+    Require(result.FailedNodeIds.SetEquals(["amp"]), "failure was not limited to the selected node");
+    Require(result.Health == "ОТКАЗ" && result.Detail.Contains("U1"), "failure result does not identify selected reference");
+}
+
+static async Task TestBenchStreams()
+{
+    const string csv = "timestamp,source,scenario,severity,signal_dbm,snr_db,ber,temperature_c,power_factor\n2026-01-01T00:00:00Z,fixture,baseline,0,-55,23,1e-6,31,0.98\n";
+    var service = new TestBenchService();
+    await using var input = new MemoryStream(Encoding.UTF8.GetBytes(csv));
+    var rows = await service.ImportCsvAsync(input, "fixture.csv");
+    Require(rows.Count == 1 && rows[0].Source == "fixture" && Math.Abs(rows[0].SnrDb - 23) < .01, "CSV stream import failed");
+    await using var output = new MemoryStream();
+    await service.ExportProtocolAsync(output, new TestBenchDocument());
+    var protocol = Encoding.UTF8.GetString(output.ToArray());
+    Require(protocol.Contains("RadioTwinTestBenchProtocol") && protocol.Contains("GatewayUrl"), "protocol stream export failed");
+}
