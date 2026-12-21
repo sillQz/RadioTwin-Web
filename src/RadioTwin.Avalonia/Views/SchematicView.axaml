@@ -67,13 +67,14 @@
             <TextBlock Text="Иерархический редактор схем" FontSize="17" FontWeight="SemiBold"/>
             <TextBlock x:Name="SheetSummary" Classes="muted" FontSize="11" Margin="0,4,0,0"/>
           </StackPanel>
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+          <WrapPanel Grid.Row="1" Orientation="Horizontal" ItemSpacing="6" LineSpacing="4" Margin="0,8,0,0">
             <Button x:Name="UndoButton" Content="↶" ToolTip.Tip="Отменить (Ctrl+Z)" Click="Undo_Click"/>
             <Button x:Name="RedoButton" Content="↷" ToolTip.Tip="Повторить (Ctrl+Y)" Click="Redo_Click"/>
             <Button Content="ERC" Click="Erc_Click"/>
             <Button Content="DC" Click="ShowDc_Click" ToolTip.Tip="Показать рабочую точку схемы"/>
+            <Button Content="Перечень" Click="ShowPartsList_Click"/>
             <Button Content="ECO → PCB" Classes="accent" Click="GeneratePcb_Click"/>
-          </StackPanel>
+          </WrapPanel>
         </Grid>
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">
           <Canvas x:Name="SheetCanvas" Width="1100" Height="650" Background="#09131D"/>
@@ -96,7 +97,7 @@
             </ListBox>
           </Grid>
         </TabItem>
-        <TabItem Header="BOM / Варианты">
+        <TabItem x:Name="PartsListTab" Header="Перечень элементов">
           <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" Margin="0,12,0,0">
             <StackPanel>
               <TextBlock Text="ВАРИАНТ СБОРКИ" Foreground="#42D9B7" FontSize="9" FontWeight="Bold"/>
@@ -121,7 +122,7 @@
             <ListBox Grid.Row="5" x:Name="BomList" Background="Transparent" BorderThickness="0" Margin="0,8,0,0">
               <ListBox.ItemTemplate><DataTemplate><Border Background="#12202F" CornerRadius="7" Padding="9" Margin="0,0,0,6"><StackPanel><Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Quantity}" Foreground="#42D9B7" FontWeight="Bold"/><TextBlock Grid.Column="1" Text="{Binding References}" Margin="8,0,0,0" FontWeight="SemiBold"/></Grid><TextBlock Text="{Binding Value}" FontSize="10"/><TextBlock Text="{Binding PartNumber}" Classes="muted" FontSize="9"/><TextBlock Text="{Binding Footprint}" Classes="muted" FontSize="9"/></StackPanel></Border></DataTemplate></ListBox.ItemTemplate>
             </ListBox>
-            <Button Grid.Row="6" Content="Экспорт BOM в CSV" Classes="accent" Click="ExportBom_Click" Margin="0,8,0,0"/>
+            <Button Grid.Row="6" Content="Скачать перечень CSV" Classes="accent" Click="ExportBom_Click" Margin="0,8,0,0"/>
           </Grid>
         </TabItem>
         <TabItem Header="Цепи">

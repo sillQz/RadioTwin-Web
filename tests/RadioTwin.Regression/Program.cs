@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO.Compression;
 using System.Text;
 using RadioTwin.Models;
 using RadioTwin.Services;
@@ -12,6 +13,9 @@ Run("Addressable failure affects selected node", TestTargetedFailure);
 Run("DC divider voltages, currents, powers and assembly variant", TestCircuitDc);
 Run("DC rejects floating nets and inconsistent ideal sources", TestCircuitErrors);
 Run("3D package body dimensions and surface materials", TestPackageGeometry);
+Run("Board substrate and mask contain real openings", TestBoardGeometry);
+Run("Schematic parts list groups repeated designators", TestPartsList);
+await RunAsync("Manufacturing archive exports copper, both masks, PTH and NPTH", TestManufacturingArchive);
 await RunAsync("Bench CSV and protocol are stream-safe", TestBenchStreams);
 Console.WriteLine($"RadioTwin regression: {passed} passed");
 return;
@@ -29,6 +33,83 @@ async Task RunAsync(string name, Func<Task> test)
 static void Require(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
+}
+
+static PcbDocument FabricationBoard()
+{
+    var board = new PcbDocument { Width = 40, Height = 30 };
+    board.FabricationFeatures.Add(new() { X = 5, Y = 6, Diameter = 3.2 });
+    board.FabricationFeatures.Add(new() { X = 20, Y = 15, Diameter = 2, Layer = "F.Mask" });
+    board.Vias.Add(new() { X = 30, Y = 10, Diameter = .8, Drill = .4 });
+    board.Tracks.Add(new() { StartX = 12, StartY = 12, EndX = 30, EndY = 10, NetName = "N1" });
+    return board;
+}
+
+static void TestBoardGeometry()
+{
+    var board = FabricationBoard();
+    var parts = AssemblyGeometryService.Objects(board, new Assembly3DDocument(), boardOnly: true);
+    var substrate = parts.Single(x => x.Name == "PCB");
+    var mask = parts.Single(x => x.Name == "F.Mask");
+    Require(parts.All(x => !x.Name.StartsWith("Enclosure")), "board view contains enclosure");
+    Require(!HasSurfaceAt(substrate, 5, 6), "NPTH centre must remain open through the substrate");
+    Require(!HasSurfaceAt(substrate, 30, 10), "plated via centre must remain open");
+    Require(HasSurfaceAt(substrate, 20, 15), "mask-only opening must not cut FR4");
+    Require(!HasSurfaceAt(mask, 20, 15), "mask-only opening is filled");
+    Require(HasSurfaceAt(mask, 24, 15), "mask missing outside the opening");
+    Require(!HasSurfaceAt(mask, 30, 10), "via opening missing from mask");
+
+    bool HasSurfaceAt(AssemblySceneObject mesh, double x, double y)
+    {
+        x -= board.Width / 2; y -= board.Height / 2;
+        var top = mesh.Vertices.Max(p => p.Z);
+        for (var i = 0; i < mesh.TriangleIndices.Count; i += 3)
+        {
+            var a = mesh.Vertices[mesh.TriangleIndices[i]];
+            var b = mesh.Vertices[mesh.TriangleIndices[i + 1]];
+            var c = mesh.Vertices[mesh.TriangleIndices[i + 2]];
+            if (a.Z != top || b.Z != top || c.Z != top) continue;
+            double Cross(ScenePoint3D p, ScenePoint3D q) => (q.X-p.X)*(y-p.Y)-(q.Y-p.Y)*(x-p.X);
+            var ab = Cross(a,b); var bc = Cross(b,c); var ca = Cross(c,a);
+            if ((ab >= 0 && bc >= 0 && ca >= 0) || (ab <= 0 && bc <= 0 && ca <= 0)) return true;
+        }
+        return false;
+    }
+}
+
+static void TestPartsList()
+{
+    var schematic = new SchematicDocument();
+    new SchematicTemplateService().Apply("divider", schematic);
+    var result = new BomService().Generate(schematic);
+    var row = result.Rows.Single(r => r.Value == "10k");
+    Require(row.Quantity == 2 && row.References.Contains("R1") && row.References.Contains("R2"),
+        "identical resistors should be grouped in the parts list");
+}
+
+static async Task TestManufacturingArchive()
+{
+    var board = FabricationBoard();
+    await using var memory = new MemoryStream();
+    var summary = await new ManufacturingExportService().ExportZipAsync(memory, "Fixture", board);
+    Require(summary.GerberFiles == 5 && summary.DrillHits == 2, "wrong Gerber or drill count");
+    memory.Position = 0;
+    using var zip = new ZipArchive(memory, ZipArchiveMode.Read, leaveOpen: true);
+    string Contents(string suffix)
+    {
+        using var entry = zip.Entries.Single(x => x.Name.EndsWith(suffix, StringComparison.Ordinal)).Open();
+        using var reader = new StreamReader(entry);
+        return reader.ReadToEnd();
+    }
+    Require(Contents("NPTH.drl").Contains("C3.2") && Contents("NPTH.drl").Contains("X5Y6"),
+        "mount hole must appear in the unplated drill file");
+    Require(Contents("-PTH.drl").Contains("X30Y10") && !Contents("-PTH.drl").Contains("X5Y6"),
+        "via must be separate from the mechanical hole");
+    Require(Contents("F_Mask.gbr").Contains("X0021000000Y0015000000D02*") &&
+            !Contents("B_Mask.gbr").Contains("X0021000000Y0015000000D02*"), "custom opening on wrong side");
+    Require(Contents("F_Cu.gbr").Contains("X0012000000Y0012000000D02*"), "track not exported");
+    board.Tracks.Add(new() { StartX = 1, StartY = 6, EndX = 10, EndY = 6, NetName = "CLASH" });
+    Require(new PcbDesignService().Check(board).Any(x => x.Code == "PCB036"), "NPTH/copper collision must trigger DRC");
 }
 
 static void TestCircuitDc()

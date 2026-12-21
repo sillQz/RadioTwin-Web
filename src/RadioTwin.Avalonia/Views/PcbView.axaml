@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:RadioTwin.Avalonia.Controls"
              x:Class="RadioTwin.Avalonia.Views.PcbView"
              x:Name="EditorRoot" Focusable="True" KeyDown="Editor_KeyDown">
   <Grid ColumnDefinitions="260,*,310" Margin="18">
@@ -65,6 +66,24 @@
           <Separator Margin="0,5"/>
           <TextBlock Text="ПЛАТА" Classes="muted" FontSize="10"/>
           <TextBlock x:Name="BoardSizeText" FontSize="13"/>
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+            <StackPanel><TextBlock Text="Ширина, мм" Classes="muted" FontSize="9"/><TextBox x:Name="BoardWidthBox"/></StackPanel>
+            <StackPanel Grid.Column="1"><TextBlock Text="Высота, мм" Classes="muted" FontSize="9"/><TextBox x:Name="BoardHeightBox"/></StackPanel>
+            <StackPanel Grid.Column="2"><TextBlock Text="Толщина" Classes="muted" FontSize="9"/><TextBox x:Name="BoardThicknessBox"/></StackPanel>
+          </Grid>
+          <Button Content="Обновить контур платы" Click="ApplyBoardSize_Click"/>
+          <TextBlock Text="СВЕРЛЕНИЕ И МАСКА" Classes="muted" FontSize="10"/>
+          <ComboBox x:Name="FabricationLayerBox" SelectedIndex="0">
+            <ComboBoxItem Content="NPTH · сверление"/>
+            <ComboBoxItem Content="F.Mask · верх"/>
+            <ComboBoxItem Content="B.Mask · низ"/>
+          </ComboBox>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+            <StackPanel><TextBlock Text="Диаметр, мм" Classes="muted" FontSize="9"/><TextBox x:Name="FeatureDiameterBox" Text="3.2"/></StackPanel>
+            <StackPanel Grid.Column="1"><TextBlock Text="Припуск маски" Classes="muted" FontSize="9"/><TextBox x:Name="MaskExpansionBox"/></StackPanel>
+          </Grid>
+          <Button Content="+ Поставить на плату" Click="FabricationTool_Click"/>
+          <Button Content="Применить припуск маски" Click="ApplyMask_Click"/>
           <TextBlock x:Name="PcbSummaryText" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
           <TextBlock x:Name="ConnectivityStatus" Foreground="#42D9B7" FontSize="11" TextWrapping="Wrap"/>
           <Separator Margin="0,5"/>
@@ -88,16 +107,29 @@
       <Grid RowDefinitions="Auto,Auto,*">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel><TextBlock Text="Редактор печатной платы" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="ЛКМ — действие · ПКМ / Esc — завершить или отменить" Classes="muted" FontSize="10"/></StackPanel>
-          <Border Grid.Column="1" Background="#14273A" CornerRadius="6" Padding="10,5"><TextBlock x:Name="LayerBadge" Text="F.Cu · верхний слой" Foreground="#FF6577" FontWeight="SemiBold" FontSize="11"/></Border>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Content="2D / 3D" Click="SwitchBoardView_Click"/>
+            <Border Background="#14273A" CornerRadius="6" Padding="10,5"><TextBlock x:Name="LayerBadge" Text="F.Cu" Foreground="#FF6577" FontWeight="SemiBold" FontSize="11"/></Border>
+          </StackPanel>
         </Grid>
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,9,0,0">
           <TextBlock x:Name="CoordinateText" Text="X —  Y —" Classes="muted" FontSize="11"/>
           <TextBlock Grid.Column="1" Text="● F.Cu   ● B.Cu   ┄ ratsnest" Foreground="#8FA3BA" FontSize="10"/>
         </Grid>
-        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+        <ScrollViewer x:Name="Layout2D" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
           <Canvas x:Name="PcbCanvas" AutomationProperties.Name="PCB-холст" Width="1000" Height="700" Background="#071019"
                   Focusable="True" PointerPressed="Canvas_PointerPressed" PointerMoved="Canvas_PointerMoved" PointerReleased="Canvas_PointerReleased"/>
         </ScrollViewer>
+        <Grid x:Name="Layout3D" Grid.Row="2" RowDefinitions="Auto,*" IsVisible="False" Margin="0,8,0,0">
+          <WrapPanel Orientation="Horizontal">
+            <CheckBox x:Name="MaskPreviewBox" Content="Маска" IsChecked="True" Click="BoardAppearance_Click" Margin="0,0,8,0"/>
+            <CheckBox x:Name="PartsPreviewBox" Content="Компоненты" IsChecked="True" Click="BoardAppearance_Click" Margin="0,0,8,0"/>
+            <Button Content="Сверху" Click="BoardTop_Click" Margin="0,0,5,0"/>
+            <Button Content="Снизу" Click="BoardBottom_Click" Margin="0,0,5,0"/>
+            <Button Content="Объём" Click="BoardOrbit_Click"/>
+          </WrapPanel>
+          <controls:AssemblyViewport x:Name="BoardViewport" Grid.Row="1" Margin="0,6,0,0"/>
+        </Grid>
       </Grid>
     </Border>
 
@@ -113,7 +145,7 @@
         </Grid>
         <Button Grid.Row="3" Content="Перенести на другой слой" Click="MoveLayer_Click" Margin="0,7,0,0"/>
         <Button Grid.Row="4" x:Name="CrossProbeButton" Content="Найти компонент на схеме" Click="CrossProbeToSchematic_Click" IsEnabled="False" Margin="0,7,0,0"/>
-        <StackPanel Grid.Row="5" Margin="0,12,0,8"><TextBlock Text="ПРОВЕРКА В РЕАЛЬНОМ ВРЕМЕНИ" Classes="muted" FontSize="9"/><TextBlock x:Name="DrcStatus" Text="DRC запускается…" FontWeight="SemiBold" Margin="0,3,0,0"/></StackPanel>
+        <StackPanel Grid.Row="5" Margin="0,12,0,8"><TextBlock Text="ПРОВЕРКА ПОСЛЕ ПРАВКИ" Classes="muted" FontSize="9"/><TextBlock x:Name="DrcStatus" Text="DRC запускается…" FontWeight="SemiBold" Margin="0,3,0,0"/></StackPanel>
         <ListBox Grid.Row="6" x:Name="IssueList" Background="Transparent" BorderThickness="0" SelectionChanged="IssueList_SelectionChanged">
           <ListBox.ItemTemplate><DataTemplate><Border Background="#12202F" CornerRadius="8" Padding="10" Margin="0,0,0,7"><StackPanel><Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Severity}" Foreground="#F0B35A" FontWeight="Bold" FontSize="10"/><TextBlock Grid.Column="1" Text="{Binding Code}" HorizontalAlignment="Right" Classes="muted" FontSize="10"/></Grid><TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="11" Margin="0,5,0,0"/></StackPanel></Border></DataTemplate></ListBox.ItemTemplate>
         </ListBox>

@@ -46,8 +46,17 @@ public partial class PcbView : UserControl
     private Line? _routePreview;
     private readonly List<PcbPoint> _zonePoints = [];
     private Line? _zoneEdgePreview;
+    private readonly ComponentModel3DService _componentMeshes = new();
+    private readonly Assembly3DDocument _boardScene = new()
+    {
+        BoardElevation = 0, ShowEnclosure = false, ShowGrid = false, ShowAxes = false, ShowComponentLabels = true
+    };
+    private bool _board3D;
+    private bool _previewDirty = true;
+    private readonly Dictionary<PcbTrack, Line> _trackVisuals = [];
+    private readonly Dictionary<PcbFootprint, List<(Control Control, PcbPad? Pad)>> _footprintVisuals = [];
 
-    private enum PcbTool { Select, Route, Via, Zone }
+    private enum PcbTool { Select, Route, Via, Zone, Fabrication }
 
     public PcbView() : this(new AppState()) { }
 
@@ -58,6 +67,7 @@ public partial class PcbView : UserControl
         DataContext = state;
         _stackup.EnsureDefault(state.Pcb);
         _rules.EnsureDefaults(state.Pcb);
+        LoadBoardFields();
         RefreshLayers();
         RefreshAdvancedPanel();
         if (state.Pcb.Footprints.Count == 0 && state.Schematic.Components.Count > 0)
@@ -65,6 +75,13 @@ public partial class PcbView : UserControl
         var migratedAnchors = _attachments.BindNearbyLegacyEndpoints(state.Pcb);
         if (migratedAnchors > 0) state.Status = $"PCB: восстановлено привязок дорожек к площадкам {migratedAnchors}";
         SetTool(PcbTool.Select);
+        BoardViewport.SelectionChanged += (_, id) =>
+        {
+            var linked = _boardScene.SceneObjects.FirstOrDefault(x => x.Id == id)?.LinkedFootprintId;
+            _selected = _state.Pcb.Footprints.FirstOrDefault(f => f.Id == linked);
+            foreach (var footprint in _state.Pcb.Footprints) footprint.IsSelected = ReferenceEquals(footprint, _selected);
+            UpdateInspector();
+        };
         Render();
         CheckDrc();
     }
@@ -73,6 +90,99 @@ public partial class PcbView : UserControl
     private void RouteTool_Click(object? sender, RoutedEventArgs e) => SetTool(PcbTool.Route);
     private void ViaTool_Click(object? sender, RoutedEventArgs e) => SetTool(PcbTool.Via);
     private void ZoneTool_Click(object? sender, RoutedEventArgs e) => SetTool(PcbTool.Zone);
+    private void FabricationTool_Click(object? sender, RoutedEventArgs e) => SetTool(PcbTool.Fabrication);
+    private void BoardAppearance_Click(object? sender, RoutedEventArgs e) => RefreshBoardPreview();
+    private void BoardTop_Click(object? sender, RoutedEventArgs e) => BoardViewport.SetCameraPreset(ViewportCameraPreset.Top);
+    private void BoardBottom_Click(object? sender, RoutedEventArgs e) => BoardViewport.SetCameraPreset(ViewportCameraPreset.Bottom);
+    private void BoardOrbit_Click(object? sender, RoutedEventArgs e) => BoardViewport.ResetView();
+
+    private void SwitchBoardView_Click(object? sender, RoutedEventArgs e) => ShowBoardView(!_board3D);
+
+    private void ShowBoardView(bool show3D)
+    {
+        if (show3D)
+        {
+            if (_routePoint is not null) FinishRoute(true);
+            if (_zonePoints.Count >= 3) FinishPolygonZone(true);
+        }
+        _board3D = show3D;
+        Layout2D.IsVisible = !show3D;
+        Layout3D.IsVisible = show3D;
+        if (show3D && _previewDirty) RefreshBoardPreview();
+        if (!show3D) Render();
+    }
+
+    private void RefreshBoardPreview()
+    {
+        if (!_board3D) return;
+        _boardScene.ShowSolderMask = MaskPreviewBox.IsChecked == true;
+        // Dedicated preview objects preserve the main assembly's camera and selection.
+        var imported = _state.Assembly.SceneObjects.Where(x => !x.IsGeneratedComponent &&
+                     !string.IsNullOrWhiteSpace(x.LinkedFootprintId)).ToList();
+        foreach (var old in _boardScene.SceneObjects.Where(x => !x.IsGeneratedComponent &&
+                     imported.All(y => y.Id != x.Id)).ToList())
+            _boardScene.SceneObjects.Remove(old);
+        foreach (var model in imported)
+        {
+            var preview = _boardScene.SceneObjects.FirstOrDefault(x => x.LinkedFootprintId == model.LinkedFootprintId);
+            if (preview is not null && !preview.IsGeneratedComponent && ReferenceEquals(preview.Vertices, model.Vertices)) continue;
+            if (preview is not null) _boardScene.SceneObjects.Remove(preview);
+            _boardScene.SceneObjects.Add(new AssemblySceneObject
+            {
+                Id = model.Id, Name = model.Name, LinkedFootprintId = model.LinkedFootprintId,
+                Role = SceneObjectRole.Component, Kind = model.Kind, ColorHex = model.ColorHex,
+                SizeX = model.SizeX, SizeY = model.SizeY, SizeZ = model.SizeZ, Opacity = model.Opacity,
+                ScaleX = model.ScaleX, ScaleY = model.ScaleY, ScaleZ = model.ScaleZ,
+                Vertices = model.Vertices, TriangleIndices = model.TriangleIndices, TriangleColors = model.TriangleColors
+            });
+        }
+        _componentMeshes.Synchronize(_state.Pcb, _boardScene);
+        foreach (var model in _boardScene.SceneObjects) model.IsVisible = PartsPreviewBox.IsChecked == true;
+        _boardScene.SelectedSceneObjectId = _selected is PcbFootprint selected
+            ? _boardScene.SceneObjects.FirstOrDefault(x => x.LinkedFootprintId == selected.Id)?.Id ?? ""
+            : "";
+        BoardViewport.SetScene(_state.Pcb, _boardScene, boardOnly: true);
+        _previewDirty = false;
+    }
+
+    private void LoadBoardFields()
+    {
+        var doc = _state.Pcb;
+        BoardWidthBox.Text = doc.Width.ToString("G", CultureInfo.InvariantCulture);
+        BoardHeightBox.Text = doc.Height.ToString("G", CultureInfo.InvariantCulture);
+        BoardThicknessBox.Text = doc.Thickness.ToString("G", CultureInfo.InvariantCulture);
+        MaskExpansionBox.Text = doc.MaskExpansionMm.ToString("G", CultureInfo.InvariantCulture);
+    }
+
+    private void ApplyBoardSize_Click(object? sender, RoutedEventArgs e)
+    {
+        var doc = _state.Pcb;
+        var width = Parse(BoardWidthBox.Text, double.NaN);
+        var height = Parse(BoardHeightBox.Text, double.NaN);
+        var thickness = Parse(BoardThicknessBox.Text, double.NaN);
+        if (!(width is >= 1 and <= 1000 && height is >= 1 and <= 1000 && thickness is >= .1 and <= 20))
+        { _state.Status = "Укажите ширину и высоту 1–1000 мм и толщину 0,1–20 мм."; return; }
+        var layers = doc.Stackup.Where(x => x.IsEnabled).ToList();
+        var dielectric = layers.Where(x => x.Kind == "Dielectric").ToList();
+        var dielectricTotal = dielectric.Sum(x => x.ThicknessMm);
+        var fixedThickness = layers.Except(dielectric).Sum(x => x.ThicknessMm);
+        if (dielectricTotal <= 0 || thickness <= fixedThickness)
+        { _state.Status = "Толщина платы должна оставлять место для диэлектрика в stackup."; return; }
+        var before = Snapshot();
+        doc.Width = width; doc.Height = height; doc.Thickness = thickness;
+        foreach (var layer in dielectric) layer.ThicknessMm *= (thickness - fixedThickness) / dielectricTotal;
+        CommitSnapshot(before); RefreshAdvancedPanel(); Render(); CheckDrc();
+    }
+
+    private void ApplyMask_Click(object? sender, RoutedEventArgs e)
+    {
+        var expansion = Parse(MaskExpansionBox.Text, double.NaN);
+        if (!(expansion is >= 0 and <= 1))
+        { _state.Status = "Припуск маски должен быть от 0 до 1 мм."; return; }
+        var before = Snapshot();
+        _state.Pcb.MaskExpansionMm = expansion;
+        CommitSnapshot(before); Render(); CheckDrc();
+    }
     private void ShowLayers_Click(object? sender, RoutedEventArgs e) => Render();
     private void LayerBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -84,6 +194,7 @@ public partial class PcbView : UserControl
 
     private void SetTool(PcbTool tool)
     {
+        if (_board3D) ShowBoardView(false);
         _tool = tool;
         if (EditorRoot is null) return;
         SelectToolButton.Background = Brush.Parse(tool == PcbTool.Select ? "#245D55" : "#172639");
@@ -95,6 +206,7 @@ public partial class PcbView : UserControl
             PcbTool.Select => "Выбор: перетащите footprint или выберите объект",
             PcbTool.Route => _routePoint is null ? "Дорожка: щёлкните площадку или точку старта" : $"Трассировка {_routeNet} на {_routeLayer}",
             PcbTool.Via => _routePoint is null ? "Via: щёлкните место установки" : "Via: установите переход — слой переключится автоматически",
+            PcbTool.Fabrication => "Щёлкните на плате для установки отверстия или окна маски.",
             _ => "Полигональная зона: ЛКМ добавляет вершины, ПКМ завершает"
         };
         LayerBadge.Text = $"{CurrentLayer} · медный слой";
@@ -122,9 +234,24 @@ public partial class PcbView : UserControl
             case PcbTool.Route: RouteCanvasClick(point); break;
             case PcbTool.Via: PlaceVia(point); break;
             case PcbTool.Zone: AddZoneVertex(point); break;
+            case PcbTool.Fabrication: PlaceFabricationFeature(point); break;
             case PcbTool.Select: SelectObject(null); break;
         }
         e.Handled = true;
+    }
+
+    private void PlaceFabricationFeature((double X, double Y) point)
+    {
+        var feature = new PcbFabricationFeature
+        {
+            X = point.X, Y = point.Y, Diameter = Parse(FeatureDiameterBox.Text, double.NaN),
+            Layer = FabricationLayerBox.SelectedIndex switch { 1 => "F.Mask", 2 => "B.Mask", _ => "Drill" }
+        };
+        if (!PcbFabricationService.IsValid(feature, _state.Pcb))
+        { _state.Status = "Проверьте диаметр (от 0,1 мм) и отступ от края платы."; return; }
+        var before = Snapshot();
+        _state.Pcb.FabricationFeatures.Add(feature);
+        CommitSnapshot(before); SelectObject(feature); CheckDrc();
     }
 
     private void Canvas_PointerMoved(object? sender, PointerEventArgs e)
@@ -133,11 +260,12 @@ public partial class PcbView : UserControl
         CoordinateText.Text = InsideBoard(point) ? $"X {point.X:F2}  Y {point.Y:F2} мм · сетка {GridStep:F2}" : "X —  Y —";
         if (_dragFootprint is not null && e.GetCurrentPoint(PcbCanvas).Properties.IsLeftButtonPressed)
         {
-            _dragFootprint.X = Math.Clamp(Snap(point.X - _dragOffset.X), 0, _state.Pcb.Width);
-            _dragFootprint.Y = Math.Clamp(Snap(point.Y - _dragOffset.Y), 0, _state.Pcb.Height);
+            var x = Math.Clamp(Snap(point.X - _dragOffset.X), 0, _state.Pcb.Width);
+            var y = Math.Clamp(Snap(point.Y - _dragOffset.Y), 0, _state.Pcb.Height);
+            if (x == _dragFootprint.X && y == _dragFootprint.Y) return;
+            _dragFootprint.X = x; _dragFootprint.Y = y;
             _attachments.UpdateAnchoredEndpoints(_state.Pcb, _dragFootprint);
-            Render();
-            CheckDrc();
+            MoveFootprintVisuals(_dragFootprint);
             return;
         }
         if (_zonePoints.Count > 0) UpdateZoneEdgePreview(point);
@@ -152,6 +280,7 @@ public partial class PcbView : UserControl
             _dragFootprint = null;
             if (_dragSnapshot is not null) CommitSnapshot(_dragSnapshot);
             _dragSnapshot = null;
+            e.Pointer.Capture(null);
             var attached = _state.Pcb.Tracks.Count(x => x.StartFootprintId == moved.Id || x.EndFootprintId == moved.Id);
             _state.Status = $"{moved.Reference}: X {moved.X:F2}, Y {moved.Y:F2} мм · обновлено привязанных дорожек {attached}";
             Render(); CheckDrc();
@@ -350,9 +479,22 @@ public partial class PcbView : UserControl
     private async void Export_Click(object? sender, RoutedEventArgs e)
     {
         var top = TopLevel.GetTopLevel(this); if (top is null) return;
-        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Экспорт Gerber / Excellon", SuggestedFileName = "RadioTwin-Gerber.zip", FileTypeChoices = [new FilePickerFileType("Manufacturing ZIP") { Patterns = ["*.zip"] }] });
-        if (file is null) return;
-        try { var result = await _manufacturing.ExportZipAsync(file.Path.LocalPath, _state.ProjectName, _state.Pcb); _state.Status = $"Gerber: {result.GerberFiles} слоя · {result.DrillHits} отверстий"; }
+        try
+        {
+            var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Экспорт Gerber / Excellon", SuggestedFileName = "RadioTwin-Gerber.zip",
+                FileTypeChoices = [new FilePickerFileType("ZIP") { Patterns = ["*.zip"], MimeTypes = ["application/zip"] }]
+            });
+            if (file is null) return;
+            using var archive = new MemoryStream();
+            var result = await _manufacturing.ExportZipAsync(archive, _state.ProjectName, _state.Pcb);
+            archive.Position = 0;
+            await using var target = await file.OpenWriteAsync();
+            if (target.CanSeek) target.SetLength(0);
+            await archive.CopyToAsync(target);
+            _state.Status = $"Gerber: {result.GerberFiles} слоёв · {result.DrillHits} отверстий";
+        }
         catch (Exception ex) { _state.Status = "Ошибка экспорта: " + ex.Message; }
     }
 
@@ -411,6 +553,7 @@ public partial class PcbView : UserControl
             case PcbTrack t: _state.Pcb.Tracks.Remove(t); break;
             case PcbVia v: _state.Pcb.Vias.Remove(v); break;
             case PcbCopperZone z: _state.Pcb.Zones.Remove(z); break;
+            case PcbFabricationFeature feature: _state.Pcb.FabricationFeatures.Remove(feature); break;
         }
         CommitSnapshot(before); SelectObject(null); Render(); CheckDrc();
     }
@@ -450,6 +593,10 @@ public partial class PcbView : UserControl
             case PcbTrack t: SelectedTitle.Text = $"Дорожка · {t.NetName}"; SelectedDetails.Text = $"{t.Layer} · ширина {t.Width:F2} мм\n({t.StartX:F2}; {t.StartY:F2}) → ({t.EndX:F2}; {t.EndY:F2})\nЯкоря: {AnchorText(t.StartFootprintId,t.StartPadNumber)} → {AnchorText(t.EndFootprintId,t.EndPadNumber)}"; break;
             case PcbVia v: SelectedTitle.Text = $"Via · {v.NetName}"; SelectedDetails.Text = $"X {v.X:F2}  Y {v.Y:F2} мм\nØ {v.Diameter:F2} · сверло {v.Drill:F2} мм · сквозная"; break;
             case PcbCopperZone z: SelectedTitle.Text = $"Зона · {z.NetName}"; SelectedDetails.Text = $"{z.Layer} · {z.Width:F2} × {z.Height:F2} мм\nЗазор {z.Clearance:F2} мм"; break;
+            case PcbFabricationFeature feature:
+                SelectedTitle.Text = feature.Layer == "Drill" ? "Монтажное отверстие NPTH" : $"Окно маски · {feature.Layer}";
+                SelectedDetails.Text = $"X {feature.X:F2}  Y {feature.Y:F2} мм · Ø {feature.Diameter:F2} мм";
+                break;
             default: SelectedTitle.Text = "Ничего"; SelectedDetails.Text = "Выберите объект на плате"; break;
         }
     }
@@ -460,7 +607,8 @@ public partial class PcbView : UserControl
         object? found = _state.Pcb.Footprints.FirstOrDefault(x => x.Id == issue.ObjectId)
                         ?? (object?)_state.Pcb.Tracks.FirstOrDefault(x => x.Id == issue.ObjectId)
                         ?? (object?)_state.Pcb.Vias.FirstOrDefault(x => x.Id == issue.ObjectId)
-                        ?? (object?)_state.Pcb.Zones.FirstOrDefault(x => x.Id == issue.ObjectId);
+                        ?? (object?)_state.Pcb.Zones.FirstOrDefault(x => x.Id == issue.ObjectId)
+                        ?? _state.Pcb.FabricationFeatures.FirstOrDefault(x => x.Id == issue.ObjectId);
         if (found is not null) SelectObject(found);
     }
 
@@ -545,6 +693,10 @@ public partial class PcbView : UserControl
     public void Render()
     {
         if (PcbCanvas is null) return;
+        _previewDirty = true;
+        if (_board3D) { RefreshBoardPreview(); return; }
+        _trackVisuals.Clear();
+        _footprintVisuals.Clear();
         PcbCanvas.Children.Clear(); var doc = _state.Pcb;
         PcbCanvas.Width = Math.Max(900, doc.Width * Scale + BoardMargin * 2); PcbCanvas.Height = Math.Max(620, doc.Height * Scale + BoardMargin * 2);
         var board = new Border { Width = doc.Width * Scale, Height = doc.Height * Scale, CornerRadius = new CornerRadius(7), Background = Brush.Parse("#0B4037"), BorderBrush = Brush.Parse("#42D9B7"), BorderThickness = new Thickness(2), IsHitTestVisible = false };
@@ -558,16 +710,40 @@ public partial class PcbView : UserControl
             var shape = new Polygon { Points=new Points(PcbGeometry.ZonePoints(zone).Select(p=>Screen((p.X,p.Y)))),Fill=Brush.Parse(LayerFill(zone.Layer)),Stroke=Brush.Parse(selected?"#FFFFFF":LayerColor(zone.Layer)),StrokeThickness=selected?2:1,IsHitTestVisible=true };
             shape.PointerPressed += (_, e) => Zone_PointerPressed(zone, e);PcbCanvas.Children.Add(shape);
         }
-        foreach (var pair in _pcb.GetRatsnest(doc)) PcbCanvas.Children.Add(CreateLine(pair.From.X, pair.From.Y, pair.To.X, pair.To.Y, "#F0B35A", 1, .65, true));
+        var connectivity = _connectivity.Analyze(doc);
+        foreach (var pair in connectivity.Ratsnest) PcbCanvas.Children.Add(CreateLine(pair.From.X, pair.From.Y, pair.To.X, pair.To.Y, "#F0B35A", 1, .65, true));
         foreach (var track in doc.Tracks)
         {
             if (!Visible(track.Layer)) continue;
             var selected = ReferenceEquals(_selected, track);
             var line = CreateLine(track.StartX, track.StartY, track.EndX, track.EndY, selected ? "#FFFFFF" : LayerColor(track.Layer), Math.Max(selected ? 4 : 2, track.Width * Scale), ActiveOpacity(track.Layer), false);
             line.PointerPressed += (_, e) => Track_PointerPressed(track, e); PcbCanvas.Children.Add(line);
+            _trackVisuals[track] = line;
         }
         foreach (var via in doc.Vias) DrawVia(via);
         foreach (var footprint in doc.Footprints) DrawFootprint(footprint);
+        foreach (var feature in doc.FabricationFeatures.Where(f => double.IsFinite(f.Diameter) && f.Diameter > 0 &&
+                     double.IsFinite(f.X) && double.IsFinite(f.Y)))
+        {
+            var diameter = feature.Diameter * Scale;
+            var circle = new Ellipse
+            {
+                Width = diameter, Height = diameter,
+                Fill = Brush.Parse(feature.Layer == "Drill" ? "#071019" : "#4066D6C1"),
+                Stroke = Brush.Parse(ReferenceEquals(feature, _selected) ? "#FFFFFF" :
+                    feature.Layer == "B.Mask" ? "#8DB2FF" : "#69DFC7"),
+                StrokeThickness = 1.5
+            };
+            ToolTip.SetTip(circle, $"{feature.Layer} · Ø{feature.Diameter:G} мм");
+            circle.PointerPressed += (_, e) =>
+            {
+                if (_tool != PcbTool.Select || !e.GetCurrentPoint(PcbCanvas).Properties.IsLeftButtonPressed) return;
+                SelectObject(feature); e.Handled = true;
+            };
+            Canvas.SetLeft(circle, BoardMargin + feature.X * Scale - diameter / 2);
+            Canvas.SetTop(circle, BoardMargin + feature.Y * Scale - diameter / 2);
+            PcbCanvas.Children.Add(circle);
+        }
         if (_routePoint is not null) { _routePreview = CreateLine(_routePoint.Value.X, _routePoint.Value.Y, _routePoint.Value.X, _routePoint.Value.Y, _routeLayer == "F.Cu" ? "#FF9AA5" : "#79B8FF", Math.Max(2, TrackWidth * Scale), .75, true); PcbCanvas.Children.Add(_routePreview); }
         if(_zonePoints.Count>0)
         {
@@ -576,7 +752,6 @@ public partial class PcbView : UserControl
             _zoneEdgePreview=CreateLine(_zonePoints[^1].X,_zonePoints[^1].Y,_zonePoints[^1].X,_zonePoints[^1].Y,LayerColor(CurrentLayer),1,.7,true);PcbCanvas.Children.Add(_zoneEdgePreview);
         }
 
-        var connectivity=_connectivity.Analyze(doc);
         BoardSizeText.Text = $"{doc.Width:F1} × {doc.Height:F1} × {doc.Thickness:F1} мм";
         PcbSummaryText.Text = $"{doc.Footprints.Count(x=>!x.IsOrphaned)} footprints · {doc.Footprints.Count(x=>x.IsOrphaned)} архивных · {doc.Tracks.Count} tracks\n{doc.Vias.Count} vias · {doc.Zones.Count} зон · {doc.DifferentialPairs.Count} diff pairs\n{doc.NetConstraints.Count} сквозных правил · {_stackup.CopperLayers(doc).Count} слоя · {connectivity.Ratsnest.Count} не разведено";
         ConnectivityStatus.Text=connectivity.TotalPadCount==0?"Нет электрических площадок":$"Связность: {connectivity.ConnectedPadCount}/{connectivity.TotalPadCount} pads · {connectivity.RoutedNetCount}/{connectivity.NetCount} цепей";
@@ -597,6 +772,7 @@ public partial class PcbView : UserControl
     {
         if (!Visible(footprint.Side)) return;
         var card = new Border { Width = 92, Height = 54, Opacity=footprint.IsOrphaned?.55:1, CornerRadius = new CornerRadius(5), Background = Brush.Parse(footprint.IsOrphaned?"#351C25":footprint.IsSelected ? "#245D55" : "#17372F"), BorderBrush = Brush.Parse(footprint.IsOrphaned?"#FF6577":footprint.IsSelected ? "#FFFFFF" : "#D5C16B"), BorderThickness = new Thickness(footprint.IsSelected ? 2 : 1), Child = new TextBlock { Text = (footprint.IsOrphaned?"АРХИВ · ":"") + footprint.Reference + "\n" + footprint.Name, FontSize = 9, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center } };
+        var visuals = _footprintVisuals[footprint] = [(card, null)];
         card.PointerPressed += (_, e) => Footprint_PointerPressed(footprint, e);
         Canvas.SetLeft(card, BoardMargin + footprint.X * Scale - card.Width / 2); Canvas.SetTop(card, BoardMargin + footprint.Y * Scale - card.Height / 2); PcbCanvas.Children.Add(card);
         foreach (var pad in footprint.Pads)
@@ -604,6 +780,25 @@ public partial class PcbView : UserControl
             var pos = PcbDesignService.PadPosition(footprint, pad); var shape = new Ellipse { Width = Math.Max(7, pad.Width * Scale), Height = Math.Max(7, pad.Height * Scale), Fill = Brush.Parse("#D7A948"), Stroke = Brush.Parse("#FFF0B3"), StrokeThickness = 1 };
             shape.PointerPressed += (_, e) => Pad_PointerPressed(footprint, pad, e);
             Canvas.SetLeft(shape, BoardMargin + pos.X * Scale - shape.Width / 2); Canvas.SetTop(shape, BoardMargin + pos.Y * Scale - shape.Height / 2); PcbCanvas.Children.Add(shape);
+            visuals.Add((shape, pad));
+        }
+    }
+
+    private void MoveFootprintVisuals(PcbFootprint footprint)
+    {
+        if (_footprintVisuals.TryGetValue(footprint, out var visuals))
+        foreach (var (control, pad) in visuals)
+        {
+            var position = Screen(pad is null ? (footprint.X, footprint.Y) : PcbDesignService.PadPosition(footprint, pad));
+            Canvas.SetLeft(control, position.X - control.Width / 2);
+            Canvas.SetTop(control, position.Y - control.Height / 2);
+        }
+        foreach (var track in _state.Pcb.Tracks)
+        {
+            if (track.StartFootprintId != footprint.Id && track.EndFootprintId != footprint.Id) continue;
+            if (!_trackVisuals.TryGetValue(track, out var line)) continue;
+            line.StartPoint = Screen((track.StartX, track.StartY));
+            line.EndPoint = Screen((track.EndX, track.EndY));
         }
     }
 
@@ -625,7 +820,7 @@ public partial class PcbView : UserControl
 
     private string Snapshot() => JsonSerializer.Serialize(_state.Pcb, _json);
     private void CommitSnapshot(string before) { if (before == Snapshot()) return; _undo.Push(before); _redo.Clear(); }
-    private void Restore(string json) { _state.Pcb = JsonSerializer.Deserialize<PcbDocument>(json, _json) ?? new PcbDocument();_stackup.EnsureDefault(_state.Pcb);_rules.EnsureDefaults(_state.Pcb);_selected = null;RefreshLayers();RefreshAdvancedPanel(); }
+    private void Restore(string json) { _state.Pcb = JsonSerializer.Deserialize<PcbDocument>(json, _json) ?? new PcbDocument();_stackup.EnsureDefault(_state.Pcb);_rules.EnsureDefaults(_state.Pcb);_selected = null;LoadBoardFields();RefreshLayers();RefreshAdvancedPanel(); }
     private void Undo() { CancelRouteStateOnly(); if (_undo.Count == 0) return; _redo.Push(Snapshot()); Restore(_undo.Pop()); _state.Status = "Изменение PCB отменено"; Render(); CheckDrc(); }
     private void Redo() { CancelRouteStateOnly(); if (_redo.Count == 0) return; _undo.Push(Snapshot()); Restore(_redo.Pop()); _state.Status = "Изменение PCB повторено"; Render(); CheckDrc(); }
     private void CancelRouteStateOnly() { _routePoint = null; _routePointAnchor = null; _routeSnapshot = null; _zonePoints.Clear(); _zoneEdgePreview=null; }

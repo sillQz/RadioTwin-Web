@@ -554,20 +554,33 @@ public partial class SchematicView : UserControl
             : $"{_selected.Reference}: DNP — не устанавливать";
     }
 
+    private void ShowPartsList_Click(object? sender, RoutedEventArgs e)
+    {
+        RefreshBom();
+        InspectorTabs.SelectedItem = PartsListTab;
+    }
+
     private async void ExportBom_Click(object? sender, RoutedEventArgs e)
     {
         var top = TopLevel.GetTopLevel(this);
         if (top is null) return;
-        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        try
         {
-            Title = "Экспорт BOM варианта сборки",
-            SuggestedFileName = $"{_state.ProjectName}-{_hierarchy.ActiveVariant(_state.Schematic).Name}-BOM.csv",
-            FileTypeChoices = [new FilePickerFileType("CSV BOM") { Patterns = ["*.csv"] }]
-        });
-        if (file is null) return;
-        await File.WriteAllTextAsync(file.Path.LocalPath, _bom.ExportCsv(_state.Schematic),
-            new UTF8Encoding(true));
-        _state.Status = "BOM экспортирован: " + file.Name;
+            var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Экспорт перечня элементов варианта сборки",
+                SuggestedFileName = "RadioTwin-Parts.csv",
+                FileTypeChoices = [new FilePickerFileType("CSV") { Patterns = ["*.csv"], MimeTypes = ["text/csv"] }]
+            });
+            if (file is null) return;
+            await using var output = await file.OpenWriteAsync();
+            if (output.CanSeek) output.SetLength(0);
+            await using var writer = new StreamWriter(output, new UTF8Encoding(true));
+            await writer.WriteAsync(_bom.ExportCsv(_state.Schematic));
+            await writer.FlushAsync();
+            _state.Status = "Перечень элементов сохранён: " + file.Name;
+        }
+        catch (Exception ex) { _state.Status = "Ошибка экспорта перечня: " + ex.Message; }
     }
 
     private void RefreshNavigation()

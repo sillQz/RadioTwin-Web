@@ -57,11 +57,15 @@ public sealed class StepFacetedExportService
             var edges=new Dictionary<(int,int),int>();
             foreach(var t in triangles)foreach(var edge in new[]{(t[0],t[1]),(t[1],t[2]),(t[2],t[0])})edges[edge]=edges.GetValueOrDefault(edge)+1;
             var closed=edges.All(e=>e.Value==1&&edges.GetValueOrDefault((e.Key.Item2,e.Key.Item1))==1);
-            var points=vertices.Select(x=>Add($"CARTESIAN_POINT('',({F(x.X)},{F(x.Y)},{F(x.Z)}))")).ToArray();
+            var points = triangles.SelectMany(x => x).Distinct().ToDictionary(i => i, i =>
+            {
+                var vertex = vertices[i];
+                return Add($"CARTESIAN_POINT('',({F(vertex.X)},{F(vertex.Y)},{F(vertex.Z)}))");
+            });
             var faces=new List<int>();
             foreach(var triangle in triangles)
             {
-                if(triangle.Length<3||triangle.Any(x=>x<0||x>=points.Length))continue;
+                if(triangle.Length<3)continue;
                 var loop=Add($"POLY_LOOP('',({string.Join(',',triangle.Select(i=>$"#{points[i]}"))}))");
                 var bound=Add($"FACE_OUTER_BOUND('',#{loop},.T.)");
                 faces.Add(Add($"FACE('',(#{bound}))"));

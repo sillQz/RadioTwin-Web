@@ -43,6 +43,29 @@ public sealed class PcbDesignService
             if(Distance(track.StartX,track.StartY,track.EndX,track.EndY)<.01)issues.Add(new("WARN","PCB013",$"Дорожка {track.NetName} имеет нулевую длину.",track.Id));
         }
         issues.AddRange(new PcbTrackAttachmentService().Validate(pcb));
+        foreach (var feature in pcb.FabricationFeatures)
+        {
+            if (!PcbFabricationService.IsValid(feature, pcb))
+            {
+                issues.Add(new("ERROR", "PCB035", $"{feature.Layer}: проверьте диаметр и положение относительно контура.", feature.Id));
+                continue;
+            }
+            if (feature.Layer != "Drill") continue;
+            var radius = feature.Diameter / 2;
+            foreach (var track in pcb.Tracks)
+                if (PointSegmentDistance(feature.X, feature.Y, track.StartX, track.StartY, track.EndX, track.EndY) <
+                    radius + track.Width / 2 + ruleService.RuleFor(pcb, track.NetName).Clearance)
+                    issues.Add(new("ERROR", "PCB036", $"NPTH Ø{feature.Diameter:G} мм нарушает зазор до дорожки {track.NetName}.", feature.Id));
+            foreach (var via in pcb.Vias)
+                if (Distance(feature.X, feature.Y, via.X, via.Y) <
+                    radius + via.Diameter / 2 + ruleService.RuleFor(pcb, via.NetName).Clearance)
+                    issues.Add(new("ERROR", "PCB036", $"NPTH Ø{feature.Diameter:G} мм нарушает зазор до перехода {via.NetName}.", feature.Id));
+            foreach (var pad in pcb.Footprints.Where(f => !f.IsOrphaned)
+                         .SelectMany(f => f.Pads.Select(p => (Pad: p, Position: PadPosition(f, p), f.Reference))))
+                if (Distance(feature.X, feature.Y, pad.Position.X, pad.Position.Y) <
+                    radius + Math.Max(pad.Pad.Width, pad.Pad.Height) / 2 + ruleService.RuleFor(pcb, pad.Pad.NetName).Clearance)
+                    issues.Add(new("ERROR", "PCB036", $"NPTH Ø{feature.Diameter:G} мм нарушает зазор до площадки {pad.Reference}.{pad.Pad.Number}.", feature.Id));
+        }
         foreach(var via in pcb.Vias)
         {
             var rule=ruleService.RuleFor(pcb,via.NetName);

@@ -177,6 +177,8 @@ public sealed class PcbDocument : ObservableObject
     public ObservableCollection<PcbFootprint> Footprints { get; set; } = [];
     public ObservableCollection<PcbTrack> Tracks { get; set; } = [];
     public ObservableCollection<PcbVia> Vias { get; set; } = [];
+    public ObservableCollection<PcbFabricationFeature> FabricationFeatures { get; set; } = [];
+    public double MaskExpansionMm { get; set; } = .05;
     public ObservableCollection<PcbCopperZone> Zones { get; set; } = [];
     public ObservableCollection<PcbStackupLayer> Stackup { get; set; } = [];
     public ObservableCollection<PcbDifferentialPair> DifferentialPairs { get; set; } = [];
@@ -185,6 +187,16 @@ public sealed class PcbDocument : ObservableObject
     public ObservableCollection<PcbNetClassAssignment> NetClassAssignments { get; set; } = [];
     public ObservableCollection<PcbNetConstraint> NetConstraints { get; set; } = [];
     public ObservableCollection<PcbFootprintTemplate> FootprintLibrary { get; set; } = [];
+}
+
+public sealed class PcbFabricationFeature
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    // Drill entries are unplated. Mask entries are additional circular openings.
+    public string Layer { get; set; } = "Drill";
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Diameter { get; set; } = 3.2;
 }
 
 public sealed record PcbDrcIssue(string Severity, string Code, string Message, string? ObjectId = null);

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
 using System.Globalization;
 using RadioTwin.Models;
 using RadioTwin.Services;
@@ -31,6 +32,14 @@ public sealed class AssemblyViewport : Control
     private int _dragAxis = -1;
     private Vector _dragAxisProjection;
     private AssemblySceneObject? _transformTarget;
+    private readonly DispatcherTimer _settle = new() { Interval = TimeSpan.FromMilliseconds(130) };
+    private readonly Dictionary<AssemblySceneObject, RenderMesh> _meshes = [];
+    private readonly List<RasterTriangle> _triangles = [];
+    private IReadOnlyList<AssemblySceneObject> _objects = [];
+    private HashSet<AssemblySceneObject> _editable = [];
+    private bool _boardOnly, _interactive, _rasterDirty = true;
+    private Size _rasterSize;
+    private double _cosYaw, _sinYaw, _cosPitch, _sinPitch;
 
     public event EventHandler<string?>? SelectionChanged;
     public event EventHandler? SceneChanged;
@@ -38,7 +47,19 @@ public sealed class AssemblyViewport : Control
 
     public AssemblyViewport()
     {
-        DetachedFromVisualTree += (_,_)=>_depthRenderer.Dispose();
+        _settle.Tick += (_, _) =>
+        {
+            _settle.Stop();
+            _interactive = false;
+            RedrawGeometry();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _settle.Stop();
+            _interactive = false;
+            _rasterDirty = true;
+            _depthRenderer.Dispose();
+        };
         ClipToBounds = true;
         Focusable = true;
         PointerPressed += OnPointerPressed;
@@ -48,7 +69,7 @@ public sealed class AssemblyViewport : Control
         PointerWheelChanged += (_, e) =>
         {
             _zoom = Math.Clamp(_zoom * Math.Pow(1.12, e.Delta.Y), .15, 8);
-            InvalidateVisual();
+            InteractiveRedraw();
             e.Handled = true;
         };
         DoubleTapped += (_, _) => FrameSelection();
@@ -57,17 +78,34 @@ public sealed class AssemblyViewport : Control
 
     public SceneTransformTool Tool => _tool;
     public string? SelectedObjectId => _assembly?.SelectedSceneObjectId;
+    private double VerticalOffset => _boardOnly ? 0 : (_assembly?.Enclosure.Height ?? 0) * .18;
 
-    public void SetScene(PcbDocument pcb, Assembly3DDocument assembly, AssemblyTestResult? result = null)
+    public void SetScene(PcbDocument pcb, Assembly3DDocument assembly, AssemblyTestResult? result = null, bool boardOnly = false)
     {
         _pcb = pcb;
         _assembly = assembly;
         _result = result;
         _visualMode = assembly.VisualMode;
-        InvalidateVisual();
+        _boardOnly = boardOnly;
+        _objects = AssemblyGeometryService.Objects(pcb, assembly, boardOnly: boardOnly)
+            .Where(o => assembly.ShowEnclosure || (!o.Name.StartsWith("Enclosure ") &&
+                !o.ReplacesParametricEnclosure && o.Role != SceneObjectRole.Enclosure)).ToArray();
+        _editable = assembly.SceneObjects.ToHashSet();
+        _meshes.Clear();
+        RedrawGeometry();
     }
 
-    public void SetVisualMode(string mode) { _visualMode = mode; InvalidateVisual(); }
+    public void SetVisualMode(string mode) { _visualMode = mode; RedrawGeometry(); }
+
+    private void RedrawGeometry() { _rasterDirty = true; InvalidateVisual(); }
+
+    private void InteractiveRedraw()
+    {
+        _interactive = true;
+        _settle.Stop();
+        _settle.Start();
+        RedrawGeometry();
+    }
     public void SetTool(SceneTransformTool tool)
     {
         if (_tool == tool) return;
@@ -92,7 +130,7 @@ public sealed class AssemblyViewport : Control
         _zoom = 1;
         _panX = _panY = 0;
         if (_assembly is not null) _assembly.CameraPreset = ViewportCameraPreset.Perspective;
-        InvalidateVisual();
+        RedrawGeometry();
     }
 
     public void SetCameraPreset(ViewportCameraPreset preset)
@@ -108,7 +146,7 @@ public sealed class AssemblyViewport : Control
             ViewportCameraPreset.Bottom => (0, 180),
             _ => (-28, 52)
         };
-        InvalidateVisual();
+        RedrawGeometry();
     }
 
     public void FrameSelection()
@@ -121,10 +159,11 @@ public sealed class AssemblyViewport : Control
         var baseScale = _lastScale / _zoom;
         _zoom = Math.Clamp(Math.Min(Bounds.Width, Bounds.Height) * .55 /
             Math.Max(.05, largest * baseScale), .15, 8);
+        UpdateCameraBasis();
         var center = Camera((min.X + max.X) / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2);
         _panX = -center.X * baseScale * _zoom;
-        _panY = -(center.Y + _assembly.Enclosure.Height * .18) * baseScale * _zoom;
-        InvalidateVisual();
+        _panY = -(center.Y + VerticalOffset) * baseScale * _zoom;
+        RedrawGeometry();
     }
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -258,7 +297,7 @@ public sealed class AssemblyViewport : Control
             }
         }
         _last = point;
-        InvalidateVisual();
+        if (_interaction != "") InteractiveRedraw();
         e.Handled = true;
     }
 
@@ -285,7 +324,7 @@ public sealed class AssemblyViewport : Control
         _transformTarget = null;
         _interaction = "";
         _dragging = false;
-        InvalidateVisual();
+        RedrawGeometry();
     }
 
     private static double HandleDistance(Point point, Point origin, Point tip)
@@ -315,77 +354,86 @@ public sealed class AssemblyViewport : Control
         if (_pcb is null || _assembly is null) return;
 
         var enclosure = _assembly.Enclosure;
+        UpdateCameraBasis();
         var sceneExtent = _assembly.SceneObjects.Where(x => x.IsVisible)
             .Select(x => Math.Max(Math.Abs(x.X) + x.SizeX * x.ScaleX / 2,
                 Math.Max(Math.Abs(x.Y) + x.SizeY * x.ScaleY / 2, Math.Abs(x.Z) + x.SizeZ * x.ScaleZ / 2)))
             .DefaultIfEmpty(0).Max();
-        var modelWidth = Math.Max(Math.Max(enclosure.Width, _pcb.Width), sceneExtent * 2) * 1.55;
-        var modelDepth = Math.Max(Math.Max(enclosure.Depth, _pcb.Height), sceneExtent * 2) * 1.75;
-        var scale = Math.Min(Bounds.Width / Math.Max(120, modelWidth),
-            Bounds.Height / Math.Max(95, modelDepth)) * _zoom;
+        var modelWidth = _boardOnly ? Math.Max(1, _pcb.Width * 1.22) :
+            Math.Max(120, Math.Max(Math.Max(enclosure.Width, _pcb.Width), sceneExtent * 2) * 1.55);
+        var modelDepth = _boardOnly ? Math.Max(1, _pcb.Height * 1.45) :
+            Math.Max(95, Math.Max(Math.Max(enclosure.Depth, _pcb.Height), sceneExtent * 2) * 1.75);
+        var scale = Math.Min(Bounds.Width / modelWidth, Bounds.Height / modelDepth) * _zoom;
         _lastScale = scale;
 
         Point Project(double x, double y, double z)
         {
             var camera = Camera(x, y, z);
             return new Point(Bounds.Width / 2 + camera.X * scale + _panX,
-                Bounds.Height / 2 + camera.Y * scale + enclosure.Height * .18 * scale + _panY);
+                Bounds.Height / 2 + (camera.Y + VerticalOffset) * scale + _panY);
         }
 
         if (_assembly.ShowGrid) DrawFloor(context, Project, Math.Max(enclosure.Width, sceneExtent * 2),
             Math.Max(enclosure.Depth, sceneExtent * 2));
-        DrawUnifiedAssembly(context, Project);
+        DrawUnifiedAssembly(context, Project, scale);
         if(_assembly.ShowEnclosure)DrawCutouts(context,Project,enclosure,_assembly.Cutouts);
         if (_assembly.ShowAxes) DrawAxes(context, Project);
         DrawOverlay(context);
     }
 
-    private void DrawUnifiedAssembly(DrawingContext context,Func<double,double,double,Point> project)
+    private void DrawUnifiedAssembly(DrawingContext context,Func<double,double,double,Point> project,double scale)
     {
         if(_pcb is null||_assembly is null)return;
-        var objects=AssemblyGeometryService.Objects(_pcb,_assembly)
-            .Where(v=>_assembly.ShowEnclosure || (!v.Name.StartsWith("Enclosure ")&&!v.ReplacesParametricEnclosure&&v.Role!=SceneObjectRole.Enclosure)).ToList();
-        var triangles=new List<RasterTriangle>();
         var wire=_assembly.ShadingMode==ViewportShadingMode.Wireframe;
-        var thermal=_assembly.ShadingMode==ViewportShadingMode.Thermal;
-        foreach(var value in objects)
+        if (_rasterDirty || _rasterSize != Bounds.Size)
         {
-            var selected=value.Id==_assembly.SelectedSceneObjectId;
-            var mesh=SceneGeometryService.Mesh(value);
-            var vertices=mesh.Vertices.Select(p=>SceneGeometryService.Transform(value,p)).ToArray();
-            var temperature=_assembly.LastMultiphysicsResult?.Components.FirstOrDefault(c=>c.FootprintId==value.LinkedFootprintId)?.TemperatureC
-                ?? _result?.Components.FirstOrDefault(c=>c.FootprintId==value.LinkedFootprintId)?.TemperatureC;
-            for(var i=0;i+2<mesh.Indices.Count;i+=3)
+            _rasterDirty = false;
+            _rasterSize = Bounds.Size;
+            _triangles.Clear();
+            foreach (var value in _objects)
             {
-                var ia=mesh.Indices[i];var ib=mesh.Indices[i+1];var ic=mesh.Indices[i+2];
-                if(ia<0||ib<0||ic<0||ia>=vertices.Length||ib>=vertices.Length||ic>=vertices.Length)continue;
-                var a=vertices[ia];var b=vertices[ib];var c=vertices[ic];
-                var nx=(b.Y-a.Y)*(c.Z-a.Z)-(b.Z-a.Z)*(c.Y-a.Y);
-                var ny=(b.Z-a.Z)*(c.X-a.X)-(b.X-a.X)*(c.Z-a.Z);
-                var nz=(b.X-a.X)*(c.Y-a.Y)-(b.Y-a.Y)*(c.X-a.X);
-                var normal=Math.Sqrt(nx*nx+ny*ny+nz*nz); if(normal<1e-10)continue;
-                var color=TryColor(value.TriangleColors.Count>i/3?value.TriangleColors[i/3]:value.ColorHex,Color.Parse("#7898A8"));
-                if(_assembly.ShadingMode==ViewportShadingMode.Solid)color=Color.Parse("#91A4B2");
-                if(thermal&&temperature is not null)
-                {var t=Math.Clamp((temperature.Value-25)/100,0,1);color=Color.FromRgb((byte)(40+215*t),(byte)(185-135*t),(byte)(210-170*t));}
-                var light=.43+.57*Math.Abs((nx*.25-ny*.45+nz*.86)/normal);
-                color=Color.FromArgb((byte)Math.Clamp(value.Opacity*255,0,255),(byte)Math.Clamp(color.R*light,0,255),(byte)Math.Clamp(color.G*light,0,255),(byte)Math.Clamp(color.B*light,0,255));
-                triangles.Add(new(project(a.X,a.Y,a.Z),project(b.X,b.Y,b.Z),project(c.X,c.Y,c.Z),
-                    Camera(a.X,a.Y,a.Z).Depth,Camera(b.X,b.Y,b.Z).Depth,Camera(c.X,c.Y,c.Z).Depth,color));
+                var mesh = GetRenderMesh(value);
+                for (var i = 0; i < mesh.Vertices.Length; i++)
+                {
+                    var p = mesh.Vertices[i];
+                    var camera = Camera(p.X, p.Y, p.Z);
+                    mesh.Points[i] = new(Bounds.Width / 2 + camera.X * scale + _panX,
+                        Bounds.Height / 2 + (camera.Y + VerticalOffset) * scale + _panY);
+                    mesh.Depth[i] = camera.Depth;
+                }
+                foreach (var (a, b, c, color) in mesh.Faces)
+                    _triangles.Add(new(mesh.Points[a], mesh.Points[b], mesh.Points[c], mesh.Depth[a], mesh.Depth[b], mesh.Depth[c], color));
+            }
+            if (!wire)
+            {
+                var pixelScale = Math.Min(_interactive ? .58 : 1, 1500 / Math.Max(1, Math.Max(Bounds.Width, Bounds.Height)));
+                _depthRenderer.Update((int)Math.Ceiling(Bounds.Width * pixelScale),
+                    (int)Math.Ceiling(Bounds.Height * pixelScale), _triangles, pixelScale);
             }
         }
-        if(wire)foreach(var t in triangles)
+        if(wire)foreach(var t in _triangles)
             DrawFace(context,[t.A,t.B,t.C],Brushes.Transparent,Brush.Parse("#8BA5B2"),.7);
-        else _depthRenderer.Render(context,(int)Math.Ceiling(Bounds.Width),(int)Math.Ceiling(Bounds.Height),triangles);
-        foreach(var value in objects.Where(o=>_assembly.SceneObjects.Contains(o)).OrderBy(o=>Camera(o.X,o.Y,o.Z).Depth))
+        if (!wire) _depthRenderer.Draw(context, Bounds.Size);
+        foreach(var value in _objects.Where(_editable.Contains).OrderBy(o=>Camera(o.X,o.Y,o.Z).Depth))
         {
-            var bounds=ObjectBounds(project,value);_hitRegions.Add((bounds.Inflate(3),value));
+            var points = GetRenderMesh(value).Points;
+            if (points.Length == 0) continue;
+            var x0 = points[0].X; var x1 = x0;
+            var y0 = points[0].Y; var y1 = y0;
+            foreach (var point in points)
+            {
+                x0 = Math.Min(x0, point.X); x1 = Math.Max(x1, point.X);
+                y0 = Math.Min(y0, point.Y); y1 = Math.Max(y1, point.Y);
+            }
+            var bounds = new Rect(x0, y0, x1 - x0, y1 - y0);
+            _hitRegions.Add((bounds.Inflate(3),value));
             if(value.Id==_assembly.SelectedSceneObjectId)
             {
-                context.DrawRectangle(null,new Pen(Brush.Parse("#FFB84D"),1.5,dashStyle:DashStyle.Dash),bounds.Inflate(3));
+                if (_assembly.ShowOutlines)
+                    context.DrawRectangle(null,new Pen(Brush.Parse("#FFB84D"),1.5,dashStyle:DashStyle.Dash),bounds.Inflate(3));
                 if(!value.IsLocked)DrawGizmo(context,project,value);
             }
-            if(_assembly.ShowComponentLabels&&!string.IsNullOrEmpty(value.LinkedFootprintId))
+            if(!_interactive && _assembly.ShowComponentLabels&&!string.IsNullOrEmpty(value.LinkedFootprintId))
             {
                 var reference=_pcb.Footprints.FirstOrDefault(f=>f.Id==value.LinkedFootprintId)?.Reference??"";
                 var label=new FormattedText(reference,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,Typeface.Default,10,Brush.Parse("#D9E4DB"));
@@ -393,29 +441,59 @@ public sealed class AssemblyViewport : Control
             }
         }
     }
+
+    private sealed record RenderMesh(double[] Transform, ScenePoint3D[] Vertices, Point[] Points,
+        double[] Depth, List<(int A, int B, int C, Color Color)> Faces);
+
+    private RenderMesh GetRenderMesh(AssemblySceneObject value)
+    {
+        var transform = new[] { value.X, value.Y, value.Z, value.RotationX, value.RotationY, value.RotationZ,
+            value.ScaleX, value.ScaleY, value.ScaleZ };
+        if (_meshes.TryGetValue(value, out var cached) && cached.Transform.AsSpan().SequenceEqual(transform)) return cached;
+        var geometry = SceneGeometryService.Mesh(value);
+        var vertices = geometry.Vertices.Select(p => SceneGeometryService.Transform(value,p)).ToArray();
+        var faces = new List<(int, int, int, Color)>(geometry.Indices.Count / 3);
+        var colors = new Dictionary<string, Color>();
+        var temperature = _assembly?.LastMultiphysicsResult?.Components.FirstOrDefault(c => c.FootprintId == value.LinkedFootprintId)?.TemperatureC
+                          ?? _result?.Components.FirstOrDefault(c => c.FootprintId == value.LinkedFootprintId)?.TemperatureC;
+        for (var i = 0; i + 2 < geometry.Indices.Count; i += 3)
+        {
+            var ia = geometry.Indices[i]; var ib = geometry.Indices[i + 1]; var ic = geometry.Indices[i + 2];
+            if ((uint)ia >= vertices.Length || (uint)ib >= vertices.Length || (uint)ic >= vertices.Length) continue;
+            var a = vertices[ia]; var b = vertices[ib]; var c = vertices[ic];
+            var nx = (b.Y-a.Y)*(c.Z-a.Z)-(b.Z-a.Z)*(c.Y-a.Y);
+            var ny = (b.Z-a.Z)*(c.X-a.X)-(b.X-a.X)*(c.Z-a.Z);
+            var nz = (b.X-a.X)*(c.Y-a.Y)-(b.Y-a.Y)*(c.X-a.X);
+            var length = Math.Sqrt(nx*nx+ny*ny+nz*nz);
+            if (length < 1e-10) continue;
+            var hex = value.TriangleColors.Count > i/3 ? value.TriangleColors[i/3] : value.ColorHex;
+            if (!colors.TryGetValue(hex, out var color))
+                colors[hex] = color = TryColor(hex, Color.Parse("#7898A8"));
+            if (_assembly?.ShadingMode == ViewportShadingMode.Solid) color = Color.FromRgb(145,164,178);
+            if (_assembly?.ShadingMode == ViewportShadingMode.Thermal && temperature is not null)
+            {
+                var t = Math.Clamp((temperature.Value - 25) / 100, 0, 1);
+                color = Color.FromRgb((byte)(40+215*t),(byte)(185-135*t),(byte)(210-170*t));
+            }
+            var light = .51 + .49 * Math.Abs((nx*.32-ny*.44+nz*.84)/length);
+            faces.Add((ia, ib, ic, Color.FromArgb((byte)Math.Clamp(value.Opacity*255,0,255),
+                (byte)(color.R*light),(byte)(color.G*light),(byte)(color.B*light))));
+        }
+        return _meshes[value] = new(transform, vertices, new Point[vertices.Length], new double[vertices.Length], faces);
+    }
     private (double X, double Y, double Depth) Camera(double x, double y, double z)
     {
-        var yaw = _yaw * Math.PI / 180;
-        var pitch = _pitch * Math.PI / 180;
-        var xr = x * Math.Cos(yaw) - y * Math.Sin(yaw);
-        var yr = x * Math.Sin(yaw) + y * Math.Cos(yaw);
-        var yp = yr * Math.Cos(pitch) - z * Math.Sin(pitch);
-        var depth = yr * Math.Sin(pitch) + z * Math.Cos(pitch);
+        var xr = x * _cosYaw - y * _sinYaw;
+        var yr = x * _sinYaw + y * _cosYaw;
+        var yp = yr * _cosPitch - z * _sinPitch;
+        var depth = yr * _sinPitch + z * _cosPitch;
         return (xr, yp, depth);
     }
 
-    private static Rect ObjectBounds(Func<double, double, double, Point> project, AssemblySceneObject value)
+    private void UpdateCameraBasis()
     {
-        var source=value.Kind==ScenePrimitiveKind.ImportedMesh&&value.Vertices.Count>0
-            ? value.Vertices
-            : SceneGeometryService.Mesh(value).Vertices;
-        IEnumerable<ScenePoint3D> points=source
-            .Where((_,i)=>i%Math.Max(1,source.Count/2000)==0).Select(x=>SceneGeometryService.Transform(value,x));
-        var projected = points.Select(x => project(x.X, x.Y, x.Z)).ToList();
-        if (projected.Count == 0) return new Rect();
-        var minX = projected.Min(x => x.X); var maxX = projected.Max(x => x.X);
-        var minY = projected.Min(x => x.Y); var maxY = projected.Max(x => x.Y);
-        return new Rect(minX, minY, Math.Max(2, maxX - minX), Math.Max(2, maxY - minY));
+        (_sinYaw, _cosYaw) = Math.SinCos(_yaw * Math.PI / 180);
+        (_sinPitch, _cosPitch) = Math.SinCos(_pitch * Math.PI / 180);
     }
 
     private void DrawGizmo(DrawingContext context, Func<double, double, double, Point> project,

@@ -150,6 +150,7 @@ public sealed class Assembly3DDocument
     public bool ShowOutlines { get; set; } = true;
     public bool ShowEnclosure { get; set; } = true;
     public bool ShowComponentLabels { get; set; } = true;
+    public bool ShowSolderMask { get; set; } = true;
     public MultiphysicsStudy MultiphysicsStudy { get; set; } = new();
     public MultiphysicsResult? LastMultiphysicsResult { get; set; }
 }
