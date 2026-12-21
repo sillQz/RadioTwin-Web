@@ -144,8 +144,8 @@
           <CheckBox x:Name="GridBox" Content="Сетка" IsChecked="True" Click="ViewportOption_Click"/>
           <CheckBox Grid.Column="1" x:Name="AxesBox" Content="Оси" IsChecked="True" Click="ViewportOption_Click" Margin="12,0,0,0"/>
           <CheckBox Grid.Column="2" x:Name="OutlinesBox" Content="Контуры" IsChecked="True" Click="ViewportOption_Click" Margin="12,0,0,0"/>
-          <TextBlock Grid.Column="3" x:Name="ViewportStatusText" Text="MMB/Alt+ЛКМ — орбита · Shift+MMB/ПКМ — панорама · колесо — zoom"
-                     Classes="muted" HorizontalAlignment="Right" FontSize="9"/>
+          <TextBlock Grid.Column="3" x:Name="ViewportStatusText" Text="G/R/S · перетащите ось · Ctrl — шаг · Esc — отмена"
+                     Classes="muted" TextWrapping="Wrap" HorizontalAlignment="Right" FontSize="9"/>
         </Grid>
       </Grid>
     </Border>

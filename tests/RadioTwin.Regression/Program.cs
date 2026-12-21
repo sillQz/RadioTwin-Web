@@ -9,8 +9,11 @@ Run("PCB anchors follow footprint", TestPcbAnchors);
 Run("PCB DRC detects detached route", TestPcbDrc);
 Run("Schematic synchronizes system model", TestSystemSync);
 Run("Addressable failure affects selected node", TestTargetedFailure);
+Run("DC divider voltages, currents, powers and assembly variant", TestCircuitDc);
+Run("DC rejects floating nets and inconsistent ideal sources", TestCircuitErrors);
+Run("3D package body dimensions and surface materials", TestPackageGeometry);
 await RunAsync("Bench CSV and protocol are stream-safe", TestBenchStreams);
-Console.WriteLine($"RadioTwin regression: {passed}/6 passed");
+Console.WriteLine($"RadioTwin regression: {passed} passed");
 return;
 
 void Run(string name, Action test)
@@ -26,6 +29,62 @@ async Task RunAsync(string name, Func<Task> test)
 static void Require(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
+}
+
+static void TestCircuitDc()
+{
+    var schematic = new SchematicDocument();
+    new SchematicTemplateService().Apply("divider", schematic);
+    var r2 = schematic.Components.Single(x => x.Reference == "R2");
+    r2.Part = new ElectronicPartDefinition
+    {
+        SymbolKind = "Resistor", Pins = r2.Part.Pins,
+        Properties = [new PartProperty { Name = "MaxPower", Value = "3", Unit = "mW" }]
+    };
+    var solver = new CircuitOperatingPointService();
+    var result = solver.Solve(schematic);
+    Require(result.Success, result.Error ?? "");
+    Require(result.Voltages.Values.Any(x => Math.Abs(x - 6) < 1e-8), "midpoint must be 6 V");
+    var load = result.Branches.Single(x => x.Reference == "R2");
+    Near(load.Current, .0006, "load current");
+    Near(load.Power, .0036, "load power");
+    Near(result.Branches.Sum(x => x.Power), 0, "power balance");
+    Require(result.Warnings.Any(x => x.StartsWith("R2:")), "expected power warning");
+    new SchematicHierarchyService().OverrideFor(schematic, r2.Id, create: true).AlternateValue = "20 kΩ";
+    var variant = solver.Solve(schematic);
+    Near(variant.Branches.Single(x => x.Reference == "R2").Voltage, 8, "variant voltage");
+}
+
+static void TestCircuitErrors()
+{
+    var schematic = new SchematicDocument();
+    new SchematicTemplateService().Apply("divider", schematic);
+    var source = schematic.Components.Single(x => x.Reference == "V1");
+    var ground = schematic.Components.Single(x => x.Part.SymbolKind == "Ground");
+    var solver = new CircuitOperatingPointService();
+    var isolated = new SchematicComponent
+    {
+        Reference = "R9", Value = "1k", Part = schematic.Components.Single(x => x.Reference == "R1").Part
+    };
+    schematic.Components.Add(isolated);
+    Require(solver.Solve(schematic).Error?.Contains("DC-пути") == true, "floating DC net must be rejected");
+    schematic.Components.Remove(isolated);
+    schematic.Wires.Add(new SchematicWire
+    {
+        FromComponentId = source.Id, FromPinNumber = "+", ToComponentId = ground.Id, ToPinNumber = "1"
+    });
+    Require(!solver.Solve(schematic).Success, "shorted ideal voltage source must be rejected");
+}
+
+static void TestPackageGeometry()
+{
+    var chip = new PcbFootprint { Reference = "R1", Name = "R_0603",
+        Package3D = new ComponentPackage3D { BodyLength = 1.6, BodyWidth = .8, BodyHeight = .55 } };
+    var mesh = new ComponentModel3DService().Build(chip);
+    Near(mesh.SizeX, 1.6, "chip length");
+    Near(mesh.SizeY, .8, "chip width");
+    Require(mesh.TriangleColors.Count == mesh.TriangleIndices.Count / 3, "one material per triangle");
+    Require(mesh.TriangleColors.Distinct().Count() >= 3, "body, metallization and identification mark");
 }
 
 static void Near(double actual, double expected, string message, double tolerance = 1e-6) =>

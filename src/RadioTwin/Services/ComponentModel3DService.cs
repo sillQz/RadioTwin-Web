@@ -72,7 +72,7 @@ public sealed class ComponentModel3DService
             var models=assembly.SceneObjects.Where(x=>x.LinkedFootprintId==f.Id).ToList();
             var model=models.FirstOrDefault(x=>!x.IsGeneratedComponent)??models.FirstOrDefault();
             foreach(var duplicate in models.Where(x=>x!=model)) assembly.SceneObjects.Remove(duplicate);
-            var signature=JsonSerializer.Serialize(new{f.Name,f.Reference,f.Package3D,f.Pads});
+            var signature=JsonSerializer.Serialize(new{GeometryVersion=2,f.Name,f.Reference,f.Package3D,f.Pads});
             if(model is null || (model.IsGeneratedComponent&&model.GeometrySignature!=signature))
             {
                 var generated=Build(f); generated.GeometrySignature=signature;
@@ -112,9 +112,55 @@ public sealed class ComponentModel3DService
             model.TriangleIndices.AddRange(mesh.Indices.Select(i=>i+offset));
             model.TriangleColors.AddRange(Enumerable.Repeat(color,mesh.Indices.Count/3));
         }
+        void BeveledBody()
+        {
+            var bevel = Math.Min(.24, Math.Min(p.Length, Math.Min(p.Width, p.Height)) * .16);
+            var offset = model.Vertices.Count;
+            foreach (var (inset, height) in new[]
+                     {
+                         (bevel, p.Standoff), (0d, p.Standoff + bevel),
+                         (0d, p.Standoff + p.Height - bevel), (bevel, p.Standoff + p.Height)
+                     })
+            {
+                var x = p.Length / 2 - inset;
+                var y = p.Width / 2 - inset;
+                var corner = Math.Min(bevel, Math.Min(x, y) * .5);
+                model.Vertices.AddRange(new (double X, double Y)[]
+                {
+                    (-x + corner, -y), (x - corner, -y), (x, -y + corner), (x, y - corner),
+                    (x - corner, y), (-x + corner, y), (-x, y - corner), (-x, -y + corner)
+                }.Select(point => new ScenePoint3D(cx + point.X, cy + point.Y, height)));
+            }
+            void Face(int a, int b, int c)
+            {
+                model.TriangleIndices.AddRange([offset + a, offset + b, offset + c]);
+                model.TriangleColors.Add(p.Color);
+            }
+            for (var layer = 0; layer < 3; layer++)
+                for (var i = 0; i < 8; i++)
+                {
+                    var a = layer * 8 + i;
+                    var b = layer * 8 + (i + 1) % 8;
+                    Face(a, b, b + 8);
+                    Face(a, b + 8, a + 8);
+                }
+            for (var i = 1; i < 7; i++)
+            {
+                Face(0, i + 1, i);
+                Face(24, 24 + i, 25 + i);
+            }
+        }
         var z=p.Standoff+p.Height/2;
         var round=p.Kind==ComponentPackageKind.ElectrolyticCapacitor;
-        Part(p.Color,cx,cy,z,p.Length,p.Width,p.Height,round?ScenePrimitiveKind.Cylinder:ScenePrimitiveKind.Box);
+        if (round) Part(p.Color,cx,cy,z,p.Length,p.Width,p.Height,ScenePrimitiveKind.Cylinder);
+        else BeveledBody();
+        if (p.Kind is ComponentPackageKind.ChipResistor or ComponentPackageKind.CeramicCapacitor)
+        {
+            var capLength = p.Length * .2;
+            foreach (var side in new[] { -1, 1 })
+                Part("#BEC6CB", cx + side * (p.Length - capLength) / 2, cy, z,
+                    capLength, p.Width, p.Height);
+        }
         if(round)
         {
             Part("#CAD1D6",cx,cy,p.Standoff+p.Height+.04,p.Length*.92,p.Width*.92,.08,ScenePrimitiveKind.Cylinder);
@@ -122,9 +168,22 @@ public sealed class ComponentModel3DService
             Part("#727E86",cx,cy,p.Standoff+p.Height+.085,.08,p.Width*.7,.012);
             Part("#CFD5D4",cx-p.Length*.45,cy,z,p.Length*.1,p.Width*.12,p.Height*.85);
         }
-        else if(p.Kind is ComponentPackageKind.IntegratedCircuit or ComponentPackageKind.Transistor or ComponentPackageKind.Diode)
+        else if(p.Kind is ComponentPackageKind.IntegratedCircuit or ComponentPackageKind.Transistor)
             Part("#D4D8D4",cx-p.Length*.3,cy-p.Width*.3,p.Standoff+p.Height+.015,
                 Math.Min(.45,p.Length*.12),Math.Min(.45,p.Width*.12),.03,ScenePrimitiveKind.Cylinder);
+        else if (p.Kind == ComponentPackageKind.Diode)
+        {
+            var cathode = footprint.Pads.FirstOrDefault(pad => ValidPad(pad) && string.Equals(pad.Number, "K", StringComparison.OrdinalIgnoreCase))
+                          ?? footprint.Pads.FirstOrDefault(pad => ValidPad(pad) && pad.Number == "2");
+            var dx = cathode is null ? -1 : cathode.OffsetX - cx;
+            var dy = cathode is null ? 0 : cathode.OffsetY - cy;
+            if (Math.Abs(dx) >= Math.Abs(dy))
+                Part("#BCC6CB", cx + Math.Sign(dx) * p.Length * .29, cy, p.Standoff + p.Height + .015,
+                    p.Length * .13, p.Width * .75, .03);
+            else
+                Part("#BCC6CB", cx, cy + Math.Sign(dy) * p.Width * .29, p.Standoff + p.Height + .015,
+                    p.Length * .75, p.Width * .13, .03);
+        }
         else if(p.Kind==ComponentPackageKind.ChipResistor)
             Part("#E2E2D9",cx,cy,p.Standoff+p.Height+.01,p.Length*.26,p.Width*.14,.02);
         else if(p.Kind==ComponentPackageKind.Inductor)

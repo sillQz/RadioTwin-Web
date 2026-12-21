@@ -22,6 +22,7 @@ public partial class SchematicView : UserControl
     private readonly SchematicTemplateService _templates = new();
     private readonly SpiceNetlistService _netlists = new();
     private readonly NgSpiceService _ngspice = new();
+    private readonly CircuitOperatingPointService _dc = new();
     private readonly PcbEcoService _eco = new();
     private readonly SchematicProfessionalErcService _erc = new();
     private readonly SchematicHierarchyService _hierarchy = new();
@@ -886,9 +887,39 @@ public partial class SchematicView : UserControl
         finally { RunButton.IsEnabled = true; }
     }
 
+    private void ShowDc_Click(object? sender, RoutedEventArgs e)
+    {
+        InspectorTabs.SelectedItem = DcTab;
+        ShowDcValues.IsChecked = true;
+        Render();
+    }
+
+    private void DcOverlay_Click(object? sender, RoutedEventArgs e) => Render();
+
+    private DcOperatingPoint UpdateDcResults()
+    {
+        var result = _dc.Solve(_state.Schematic);
+        DcStatus.Text = result.Error ?? $"{result.Voltages.Count} узлов · {result.Branches.Count} элементов. U и I направлены от первого вывода ко второму. P < 0: элемент отдаёт энергию.";
+        var lines = result.Warnings.Select(warning => "⚠ " + warning).ToList();
+        if (result.Success)
+        {
+            lines.Add("НАПРЯЖЕНИЯ УЗЛОВ ОТНОСИТЕЛЬНО GND");
+            lines.AddRange(result.Voltages.OrderBy(x => x.Key).Select(x => $"{x.Key}  ·  {x.Value:G5} В"));
+            lines.Add("ПАРАМЕТРЫ ЭЛЕМЕНТОВ");
+            lines.AddRange(result.Branches.OrderBy(x => x.Reference).Select(x =>
+                $"{x.Reference}  ·  {x.Voltage:G5} В  ·  {x.Current * 1000:G5} мА  ·  {x.Power * 1000:G5} мВт"));
+        }
+        DcResults.ItemsSource = lines;
+        return result;
+    }
+
     public void Render()
     {
         SheetCanvas.Children.Clear();
+        var operatingPoint = UpdateDcResults();
+        var dcOverlay = ShowDcValues.IsChecked == true && operatingPoint.Success;
+        var dcNets = dcOverlay ? _hierarchy.AnnotateNets(_state.Schematic) : null;
+        var branches = dcOverlay ? operatingPoint.Branches.ToDictionary(x => x.ComponentId) : null;
         var components = ActiveComponents;
         var wires = ActiveWires;
         var byId = components.ToDictionary(c => c.Id);
@@ -976,6 +1007,18 @@ public partial class SchematicView : UserControl
             Canvas.SetLeft(card, component.X);
             Canvas.SetTop(card, component.Y);
             SheetCanvas.Children.Add(card);
+            if (branches?.TryGetValue(component.Id, out var branch) == true)
+            {
+                var reading = new TextBlock
+                {
+                    Text = $"{branch.Voltage:G4} В · {branch.Current * 1000:G4} мА",
+                    FontSize = 10, Foreground = Brush.Parse("#FFD083"), IsHitTestVisible = false
+                };
+                Canvas.SetLeft(reading, component.X + 4);
+                Canvas.SetTop(reading, component.Y + bounds.Height + 4);
+                SheetCanvas.Children.Add(reading);
+                ToolTip.SetTip(card, $"{branch.Power * 1000:G5} мВт");
+            }
             foreach (var pin in component.Part.Pins)
             {
                 var point = PinPosition(component, pin);
@@ -991,6 +1034,9 @@ public partial class SchematicView : UserControl
                     Cursor = new Cursor(StandardCursorType.Cross)
                 };
                 handle.PointerPressed += (_, e) => PinPressed(new PinTarget(component, pin), e);
+                if (dcNets?.TryGetValue($"{component.Id}:{pin.Number}", out var net) == true &&
+                    operatingPoint.Voltages.TryGetValue(net, out var voltage))
+                    ToolTip.SetTip(handle, $"{pin.Number} · {net} · {voltage:G5} В");
                 Canvas.SetLeft(handle, point.X - 6);
                 Canvas.SetTop(handle, point.Y - 6);
                 SheetCanvas.Children.Add(handle);

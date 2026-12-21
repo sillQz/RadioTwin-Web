@@ -41,6 +41,7 @@ public partial class Assembly3DView : UserControl
         OutlinesBox.IsChecked = state.Assembly.ShowOutlines;
         Viewport.SelectionChanged += (_, id) => SelectSceneObject(id, false);
         Viewport.SceneChanged += (_, _) => { LoadObjectEditor(); RefreshSummary(); };
+        Viewport.ToolChanged += (_, _) => UpdateToolButtons(Viewport.Tool);
         new ComponentModel3DService().Synchronize(_state.Pcb,_state.Assembly);
         LoadEditor();
         RefreshScene();
@@ -147,7 +148,9 @@ public partial class Assembly3DView : UserControl
         LoadObjectEditor();
         ViewportStatusText.Text = _selectedObject is null
             ? "MMB/Alt+ЛКМ — орбита · Shift+MMB/ПКМ — панорама · колесо — zoom"
-            : $"{_selectedObject.Name} · G/R/S — transform · двойной щелчок — frame selected";
+            : _selectedObject.IsLocked
+                ? $"{_selectedObject.Name} · двойной щелчок — приблизить"
+                : "G/R/S · перетащите ось · Ctrl — шаг · Esc — отмена";
     }
 
     private void RefreshScene(AssemblySceneObject? preferred = null)
@@ -296,6 +299,7 @@ public partial class Assembly3DView : UserControl
         if(!new[]{x,y,angle,length,width,height}.All(double.IsFinite)||length<=0||width<=0||height<=0||length>1000||width>1000||height>1000)
         {_state.Status="Введите конечные числа; размеры корпуса должны быть в диапазоне 0…1000 мм и больше нуля.";return;}
         f.X=x;f.Y=y;f.Rotation=angle%360;f.Side=PackageSideBox.SelectedIndex==1?"B.Cu":"F.Cu";
+        new PcbTrackAttachmentService().UpdateAnchoredEndpoints(_state.Pcb, f);
         if(_selectedObject?.IsGeneratedComponent==true)
         {
             f.Package3D??=new();f.Package3D.Kind=(ComponentPackageKind)Math.Clamp(PackageKindBox.SelectedIndex,0,10);
@@ -323,6 +327,11 @@ public partial class Assembly3DView : UserControl
     private void SetTool(SceneTransformTool tool)
     {
         Viewport.SetTool(tool);
+        UpdateToolButtons(tool);
+    }
+
+    private void UpdateToolButtons(SceneTransformTool tool)
+    {
         SelectToolButton.Classes.Set("accent", tool == SceneTransformTool.Select);
         MoveToolButton.Classes.Set("accent", tool == SceneTransformTool.Move);
         RotateToolButton.Classes.Set("accent", tool == SceneTransformTool.Rotate);

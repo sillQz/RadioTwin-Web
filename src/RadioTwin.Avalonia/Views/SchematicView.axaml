@@ -71,6 +71,7 @@
             <Button x:Name="UndoButton" Content="↶" ToolTip.Tip="Отменить (Ctrl+Z)" Click="Undo_Click"/>
             <Button x:Name="RedoButton" Content="↷" ToolTip.Tip="Повторить (Ctrl+Y)" Click="Redo_Click"/>
             <Button Content="ERC" Click="Erc_Click"/>
+            <Button Content="DC" Click="ShowDc_Click" ToolTip.Tip="Показать рабочую точку схемы"/>
             <Button Content="ECO → PCB" Classes="accent" Click="GeneratePcb_Click"/>
           </StackPanel>
         </Grid>
@@ -215,6 +216,16 @@
               </StackPanel>
               <Button x:Name="RollbackEcoButton" Content="Откатить последнюю транзакцию ECO" Click="RollbackEco_Click" IsEnabled="False"/>
             </StackPanel>
+          </Grid>
+        </TabItem>
+        <TabItem x:Name="DcTab" Header="DC">
+          <Grid RowDefinitions="Auto,*" Margin="0,10,0,0" RowSpacing="8">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Рабочая точка DC" FontWeight="SemiBold"/>
+              <CheckBox x:Name="ShowDcValues" Content="Показывать на схеме" Click="DcOverlay_Click"/>
+              <TextBlock x:Name="DcStatus" Classes="muted" TextWrapping="Wrap"/>
+            </StackPanel>
+            <ListBox Grid.Row="1" x:Name="DcResults"/>
           </Grid>
         </TabItem>
         <TabItem Header="SPICE">

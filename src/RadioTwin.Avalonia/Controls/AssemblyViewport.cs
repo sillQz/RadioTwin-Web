@@ -27,9 +27,14 @@ public sealed class AssemblyViewport : Control
     private string _visualMode = "Realistic";
     private SceneTransformTool _tool = SceneTransformTool.Select;
     private double _lastScale = 1;
+    private readonly List<(int Axis, Point Origin, Point Tip, Vector Unit)> _gizmoAxes = [];
+    private int _dragAxis = -1;
+    private Vector _dragAxisProjection;
+    private AssemblySceneObject? _transformTarget;
 
     public event EventHandler<string?>? SelectionChanged;
     public event EventHandler? SceneChanged;
+    public event EventHandler? ToolChanged;
 
     public AssemblyViewport()
     {
@@ -39,6 +44,7 @@ public sealed class AssemblyViewport : Control
         PointerPressed += OnPointerPressed;
         PointerReleased += OnPointerReleased;
         PointerMoved += OnPointerMoved;
+        PointerCaptureLost += (_, _) => CancelTransform();
         PointerWheelChanged += (_, e) =>
         {
             _zoom = Math.Clamp(_zoom * Math.Pow(1.12, e.Delta.Y), .15, 8);
@@ -62,7 +68,14 @@ public sealed class AssemblyViewport : Control
     }
 
     public void SetVisualMode(string mode) { _visualMode = mode; InvalidateVisual(); }
-    public void SetTool(SceneTransformTool tool) { _tool = tool; InvalidateVisual(); }
+    public void SetTool(SceneTransformTool tool)
+    {
+        if (_tool == tool) return;
+        CancelTransform();
+        _tool = tool;
+        ToolChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
 
     public void SelectObject(string? id)
     {
@@ -103,11 +116,14 @@ public sealed class AssemblyViewport : Control
         if (_assembly is null) return;
         var selected = _assembly.SceneObjects.FirstOrDefault(x => x.Id == _assembly.SelectedSceneObjectId);
         if (selected is null) { ResetView(); return; }
-        var largest = Math.Max(selected.SizeX * selected.ScaleX,
-            Math.Max(selected.SizeY * selected.ScaleY, selected.SizeZ * selected.ScaleZ));
-        _zoom = Math.Clamp(95 / Math.Max(1, largest), .35, 5);
-        _panX = -selected.X * _lastScale;
-        _panY = selected.Y * _lastScale;
+        var (min, max) = SceneGeometryService.Bounds(selected);
+        var largest = Math.Max(max.X - min.X, Math.Max(max.Y - min.Y, max.Z - min.Z));
+        var baseScale = _lastScale / _zoom;
+        _zoom = Math.Clamp(Math.Min(Bounds.Width, Bounds.Height) * .55 /
+            Math.Max(.05, largest * baseScale), .15, 8);
+        var center = Camera((min.X + max.X) / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2);
+        _panX = -center.X * baseScale * _zoom;
+        _panY = -(center.Y + _assembly.Enclosure.Height * .18) * baseScale * _zoom;
         InvalidateVisual();
     }
 
@@ -118,6 +134,7 @@ public sealed class AssemblyViewport : Control
         var properties = e.GetCurrentPoint(this).Properties;
         _last = _dragStart = point;
         _dragging = true;
+        _dragAxis = -1;
 
         if (properties.IsMiddleButtonPressed || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
             _interaction = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? "pan" : "orbit";
@@ -125,8 +142,14 @@ public sealed class AssemblyViewport : Control
             _interaction = "pan";
         else
         {
-            var hit = _hitRegions.LastOrDefault(x => x.Bounds.Contains(point)).Object;
-            SelectObject(hit?.Id);
+            var axis = _gizmoAxes.Where(x => _tool != SceneTransformTool.Select)
+                .Select(x => (Handle: x, Distance: HandleDistance(point, x.Origin, x.Tip)))
+                .OrderBy(x => x.Distance).FirstOrDefault();
+            var onHandle = axis.Handle.Unit.Length > 0 && axis.Distance < 8;
+            var hit = onHandle
+                ? _assembly?.SceneObjects.FirstOrDefault(x => x.Id == SelectedObjectId)
+                : _hitRegions.LastOrDefault(x => x.Bounds.Contains(point)).Object;
+            if (!onHandle && hit?.Id != SelectedObjectId) SelectObject(hit?.Id);
             if (hit is not null && !hit.IsLocked)
             {
                 _interaction = _tool switch
@@ -136,7 +159,16 @@ public sealed class AssemblyViewport : Control
                     SceneTransformTool.Scale => "scale",
                     _ => ""
                 };
-                CaptureStart(hit);
+                if (_interaction != "")
+                {
+                    if (onHandle)
+                    {
+                        _dragAxis = axis.Handle.Axis;
+                        _dragAxisProjection = axis.Handle.Unit;
+                    }
+                    CaptureStart(hit);
+                    _transformTarget = hit;
+                }
             }
             else _interaction = "";
         }
@@ -146,7 +178,8 @@ public sealed class AssemblyViewport : Control
 
     private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        var changed = _interaction is "move" or "rotate" or "scale";
+        var changed = _transformTarget is not null;
+        _transformTarget = null;
         _dragging = false;
         _interaction = "";
         e.Pointer.Capture(null);
@@ -170,14 +203,45 @@ public sealed class AssemblyViewport : Control
             _panX += dx;
             _panY += dy;
         }
-        else if (_assembly?.SceneObjects.FirstOrDefault(x => x.Id == _assembly.SelectedSceneObjectId) is { } value)
+        else if (_transformTarget is { } value)
         {
             var totalX = point.X - _dragStart.X;
             var totalY = point.Y - _dragStart.Y;
-            if (_interaction == "move")
+            var snap = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            double Snap(double amount, double step) => snap ? Math.Round(amount / step) * step : amount;
+            if (_dragAxis >= 0)
             {
-                value.X = _startX + totalX / Math.Max(.05, _lastScale);
-                value.Y = _startY - totalY / Math.Max(.05, _lastScale);
+                var axis = _dragAxisProjection;
+                var pixels = (totalX * axis.X + totalY * axis.Y) / axis.Length;
+                var distance = Snap(pixels / axis.Length, 1);
+                var angle = Snap(pixels * .6, 15);
+                var scale = Math.Max(.02, Snap(Math.Exp(Math.Clamp(pixels * .008, -4, 4)), .1));
+                if (_interaction == "move")
+                {
+                    if (_dragAxis == 0) value.X = _startX + distance;
+                    if (_dragAxis == 1) value.Y = _startY + distance;
+                    if (_dragAxis == 2) value.Z = _startZ + distance;
+                }
+                else if (_interaction == "rotate")
+                {
+                    if (_dragAxis == 0) value.RotationX = _startRx + angle;
+                    if (_dragAxis == 1) value.RotationY = _startRy + angle;
+                    if (_dragAxis == 2) value.RotationZ = _startRz + angle;
+                }
+                else
+                {
+                    if (_dragAxis == 0) value.ScaleX = _startSx * scale;
+                    if (_dragAxis == 1) value.ScaleY = _startSy * scale;
+                    if (_dragAxis == 2) value.ScaleZ = _startSz * scale;
+                }
+            }
+            else if (_interaction == "move")
+            {
+                var yaw = _yaw * Math.PI / 180;
+                var planeX = totalX / Math.Max(.05, _lastScale);
+                var planeY = totalY / Math.Max(.05, _lastScale) * Math.Cos(_pitch * Math.PI / 180);
+                value.X = _startX + Snap(planeX * Math.Cos(yaw) + planeY * Math.Sin(yaw), 1);
+                value.Y = _startY + Snap(-planeX * Math.Sin(yaw) + planeY * Math.Cos(yaw), 1);
             }
             else if (_interaction == "rotate")
             {
@@ -200,7 +264,8 @@ public sealed class AssemblyViewport : Control
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.G) SetTool(SceneTransformTool.Move);
+        if (e.Key == Key.Escape && _transformTarget is not null) CancelTransform();
+        else if (e.Key == Key.G) SetTool(SceneTransformTool.Move);
         else if (e.Key == Key.R) SetTool(SceneTransformTool.Rotate);
         else if (e.Key == Key.S) SetTool(SceneTransformTool.Scale);
         else if (e.Key == Key.Q) SetTool(SceneTransformTool.Select);
@@ -210,6 +275,28 @@ public sealed class AssemblyViewport : Control
         else return;
         e.Handled = true;
     }
+
+    private void CancelTransform()
+    {
+        if (_transformTarget is not { } target) return;
+        target.X = _startX; target.Y = _startY; target.Z = _startZ;
+        target.RotationX = _startRx; target.RotationY = _startRy; target.RotationZ = _startRz;
+        target.ScaleX = _startSx; target.ScaleY = _startSy; target.ScaleZ = _startSz;
+        _transformTarget = null;
+        _interaction = "";
+        _dragging = false;
+        InvalidateVisual();
+    }
+
+    private static double HandleDistance(Point point, Point origin, Point tip)
+    {
+        var axis = Displacement(tip, origin);
+        var delta = Displacement(point, origin);
+        var along = Math.Clamp((delta.X * axis.X + delta.Y * axis.Y) / (axis.Length * axis.Length), .25, 1);
+        return Displacement(point, origin + axis * along).Length;
+    }
+
+    private static Vector Displacement(Point end, Point start) => new(end.X - start.X, end.Y - start.Y);
 
     private void CaptureStart(AssemblySceneObject value)
     {
@@ -224,6 +311,7 @@ public sealed class AssemblyViewport : Control
         context.FillRectangle(Brush.Parse("#050B11"), new Rect(Bounds.Size));
         DrawBackdrop(context);
         _hitRegions.Clear();
+        _gizmoAxes.Clear();
         if (_pcb is null || _assembly is null) return;
 
         var enclosure = _assembly.Enclosure;
@@ -333,17 +421,28 @@ public sealed class AssemblyViewport : Control
     private void DrawGizmo(DrawingContext context, Func<double, double, double, Point> project,
         AssemblySceneObject value)
     {
+        if (_tool == SceneTransformTool.Select) return;
         var origin = project(value.X, value.Y, value.Z);
-        var length = Math.Max(8, Math.Max(value.SizeX, Math.Max(value.SizeY, value.SizeZ)) * .7);
-        var x = project(value.X + length, value.Y, value.Z);
-        var y = project(value.X, value.Y + length, value.Z);
-        var z = project(value.X, value.Y, value.Z + length);
-        context.DrawLine(new Pen(Brush.Parse("#F15B6C"), 3), origin, x);
-        context.DrawLine(new Pen(Brush.Parse("#4ED69F"), 3), origin, y);
-        context.DrawLine(new Pen(Brush.Parse("#4F8DFF"), 3), origin, z);
-        context.DrawEllipse(Brush.Parse("#F15B6C"), null, x, 4, 4);
-        context.DrawEllipse(Brush.Parse("#4ED69F"), null, y, 4, 4);
-        context.DrawEllipse(Brush.Parse("#4F8DFF"), null, z, 4, 4);
+        var unit = new[]
+        {
+            Displacement(project(value.X + 1, value.Y, value.Z), origin),
+            Displacement(project(value.X, value.Y + 1, value.Z), origin),
+            Displacement(project(value.X, value.Y, value.Z + 1), origin)
+        };
+        var colors = new[] { "#F15B6C", "#4ED69F", "#4F8DFF" };
+        for (var axis = 0; axis < unit.Length; axis++)
+        {
+            var length = unit[axis].Length;
+            if (length < _lastScale * .12) continue;
+            var tip = origin + unit[axis] * (53 / length);
+            var brush = Brush.Parse(colors[axis]);
+            _gizmoAxes.Add((axis, origin, tip, unit[axis]));
+            context.DrawLine(new Pen(brush, _transformTarget is not null && _dragAxis == axis ? 4 : 2), origin, tip);
+            context.DrawEllipse(brush, null, tip, 5, 5);
+            var label = new FormattedText("XYZ"[axis].ToString(), CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight, Typeface.Default, 11, brush);
+            context.DrawText(label, tip + new Vector(7, -7));
+        }
     }
 
     private void DrawOverlay(DrawingContext context)

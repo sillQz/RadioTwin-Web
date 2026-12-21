@@ -103,11 +103,17 @@ public sealed class PcbTrackAttachmentService
             issues.Add(new("ERROR", "PCB030", $"Якорь {side} дорожки {track.NetName} ссылается на удалённый footprint.", track.Id));
             return;
         }
-        if (!TryPosition(footprint, padNumber, out var position))
+        var pad = footprint.Pads.FirstOrDefault(x => x.Number == padNumber);
+        if (pad is null)
         {
             issues.Add(new("ERROR", "PCB031", $"Якорь {side} дорожки {track.NetName}: площадка {footprint.Reference}.{padNumber} не найдена.", track.Id));
             return;
         }
+        if (!string.Equals(track.NetName, pad.NetName, StringComparison.OrdinalIgnoreCase) ||
+            (pad.Drill <= 0 && !string.Equals(track.Layer, footprint.Side, StringComparison.OrdinalIgnoreCase)))
+            issues.Add(new("ERROR", "PCB034",
+                $"Якорь {side} дорожки {track.NetName}: цепь или слой несовместимы с площадкой {footprint.Reference}.{padNumber}.", track.Id));
+        var position = PcbDesignService.PadPosition(footprint, pad);
         var x = start ? track.StartX : track.EndX;
         var y = start ? track.StartY : track.EndY;
         if (PcbGeometry.Distance(x, y, position.X, position.Y) > tolerance)
