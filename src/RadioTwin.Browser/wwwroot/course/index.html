@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6f1">
+  <meta name="description" content="Практический онлайн-курс по проектированию электроники в САПР RadioTwin. Схема, расчёт, печатная плата и 3D-сборка.">
+  <title>RadioTwin Academy — основы моделирования</title>
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">К содержанию</a>
+  <header class="header">
+    <a href="#home" class="brand" aria-label="RadioTwin Academy, главная"><span class="logo">rt</span><span>RadioTwin <b>Academy</b></span></a>
+    <nav aria-label="Навигация"><a href="#program">Программа</a><a href="#materials">Материалы</a></nav>
+    <a class="cad-link" href="../" target="_blank" rel="noopener">Открыть САПР <span aria-hidden="true">↗</span></a>
+  </header>
+  <main id="main">
+    <div id="home">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <div class="eyebrow">ПРАКТИЧЕСКИЙ КУРС <span></span> ТУСУР</div>
+          <h1 id="hero-title">Основы<br>моделирования<br>в <em>RadioTwin</em></h1>
+          <p>Соберите схему, проверьте расчёт, разведите плату и изучите её в 3D. Весь маршрут — на одном учебном проекте.</p>
+          <div class="actions"><a class="primary" id="start" href="#lesson/1">Начать обучение <span aria-hidden="true">→</span></a><a class="quiet" href="#program">Программа курса ↓</a></div>
+          <div class="meta"><span><b>10</b> занятий</span><span><b>20</b> академических часов</span><span>Начальный уровень</span></div>
+        </div>
+        <div class="visual">
+          <div class="visual-top"><span><i></i> ПЛАТА ЧАСОВ-ТЕРМОМЕТРА</span><span>84 × 100 × 1,5 мм</span></div>
+          <div id="model" class="model">
+            <img class="board-poster" src="assets/board-poster.png" alt="Модель платы настенных часов-термометра">
+            <canvas id="board" tabindex="0" aria-label="3D-модель платы. Стрелки вращают, плюс и минус приближают и отдаляют."></canvas>
+            <div class="axes" aria-hidden="true">Y <i></i> X</div>
+          </div>
+          <div class="visual-tools">
+            <div class="views" role="group" aria-label="Вид 3D-модели">
+              <button type="button" data-mode="assembly" aria-pressed="true">Сборка</button>
+              <button type="button" data-mode="layers" aria-pressed="false">Слои</button>
+              <button type="button" data-mode="bare" aria-pressed="false">Плата</button>
+            </div>
+            <button type="button" id="reset-view" aria-label="Вернуть исходный ракурс" title="Вернуть исходный ракурс">⟲</button>
+          </div>
+        </div>
+      </section>
+      <section id="program" class="program" aria-labelledby="program-title">
+        <div class="section-head"><div><div class="eyebrow">БЛОК 01</div><h2 id="program-title">Программа курса</h2></div><div class="progress"><span id="progress-label">Пройдено 0 из 10</span><progress max="10" value="0" id="progress"></progress></div></div>
+        <div id="catalog" class="catalog"></div>
+      </section>
+      <section id="materials" class="materials" aria-labelledby="material-title">
+        <h2 id="material-title">Учебный проект</h2>
+        <p>Начните с делителя напряжения. Готовая схема нужна для проверки и позволяет перейти к плате, даже если вы пропустили первые шаги.</p>
+        <div class="actions"><a class="primary" href="assets/Divider.rtwin.json" download>Скачать проект ↓</a><a class="quiet" href="#lesson/4">Открыть расчёт делителя →</a></div>
+      </section>
+    </div>
+    <div id="classroom" class="classroom" hidden>
+      <aside class="lesson-sidebar"><a class="back" href="#program">← Программа курса</a><h2>Основы моделирования</h2><nav id="lesson-nav" aria-label="Список занятий"></nav></aside>
+      <article id="lesson" tabindex="-1"></article>
+    </div>
+  </main>
+  <footer><a href="#home" class="brand"><span class="logo">rt</span><span>RadioTwin Academy</span></a><p>ТУСУР · Проект ГПО КИПР-2304</p><a href="../">RadioTwin Web ↗</a></footer>
+  <noscript>Для уроков и 3D-модели включите JavaScript.</noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

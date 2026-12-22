@@ -1,0 +1,343 @@
+{
+  "format": "RadioTwinProject",
+  "version": 16,
+  "projectName": "Учебный делитель напряжения",
+  "schematic": {
+    "id": "divider",
+    "activeSheetId": "divider",
+    "name": "Делитель 5 В",
+    "components": [
+      {
+        "id": "V1",
+        "reference": "V1",
+        "value": "5",
+        "x": 145,
+        "y": 220,
+        "part": {
+          "id": "div-V1",
+          "name": "Источник напряжения",
+          "symbolKind": "VoltageSource",
+          "defaultValue": "5",
+          "pins": [
+            {
+              "number": "+",
+              "name": "+",
+              "side": 2,
+              "electricalType": 5
+            },
+            {
+              "number": "-",
+              "name": "−",
+              "side": 3,
+              "electricalType": 5
+            }
+          ],
+          "footprint": "",
+          "prefix": "V",
+          "color": "#42D9B7",
+          "category": "Учебный проект"
+        }
+      },
+      {
+        "id": "R1",
+        "reference": "R1",
+        "value": "1k",
+        "x": 335,
+        "y": 135,
+        "part": {
+          "id": "div-R1",
+          "name": "Резистор",
+          "symbolKind": "Resistor",
+          "defaultValue": "1k",
+          "pins": [
+            {
+              "number": "1",
+              "name": "1",
+              "side": 0,
+              "electricalType": 0
+            },
+            {
+              "number": "2",
+              "name": "2",
+              "side": 1,
+              "electricalType": 0
+            }
+          ],
+          "footprint": "R_0603_1608Metric",
+          "prefix": "R",
+          "color": "#42D9B7",
+          "category": "Учебный проект"
+        }
+      },
+      {
+        "id": "R2",
+        "reference": "R2",
+        "value": "1k",
+        "x": 520,
+        "y": 135,
+        "part": {
+          "id": "div-R2",
+          "name": "Резистор",
+          "symbolKind": "Resistor",
+          "defaultValue": "1k",
+          "pins": [
+            {
+              "number": "1",
+              "name": "1",
+              "side": 0,
+              "electricalType": 0
+            },
+            {
+              "number": "2",
+              "name": "2",
+              "side": 1,
+              "electricalType": 0
+            }
+          ],
+          "footprint": "R_0603_1608Metric",
+          "prefix": "R",
+          "color": "#42D9B7",
+          "category": "Учебный проект"
+        }
+      },
+      {
+        "id": "J1",
+        "reference": "J1",
+        "value": "Conn_01x02",
+        "x": 175,
+        "y": 350,
+        "part": {
+          "id": "div-J1",
+          "name": "Разъём 2 контакта",
+          "symbolKind": "Connector",
+          "defaultValue": "Conn_01x02",
+          "pins": [
+            {
+              "number": "1",
+              "name": "1",
+              "side": 0,
+              "electricalType": 3
+            },
+            {
+              "number": "2",
+              "name": "2",
+              "side": 0,
+              "electricalType": 3
+            }
+          ],
+          "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+          "prefix": "J",
+          "color": "#42D9B7",
+          "category": "Учебный проект"
+        }
+      },
+      {
+        "id": "J2",
+        "reference": "J2",
+        "value": "Conn_01x02",
+        "x": 710,
+        "y": 220,
+        "part": {
+          "id": "div-J2",
+          "name": "Разъём 2 контакта",
+          "symbolKind": "Connector",
+          "defaultValue": "Conn_01x02",
+          "pins": [
+            {
+              "number": "1",
+              "name": "1",
+              "side": 0,
+              "electricalType": 3
+            },
+            {
+              "number": "2",
+              "name": "2",
+              "side": 0,
+              "electricalType": 3
+            }
+          ],
+          "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+          "prefix": "J",
+          "color": "#42D9B7",
+          "category": "Учебный проект"
+        }
+      },
+      {
+        "id": "GND",
+        "reference": "GND",
+        "value": "0",
+        "x": 510,
+        "y": 345,
+        "part": {
+          "id": "div-GND",
+          "name": "Земля",
+          "symbolKind": "Ground",
+          "defaultValue": "0",
+          "pins": [
+            {
+              "number": "1",
+              "name": "GND",
+              "side": 2,
+              "electricalType": 4
+            }
+          ],
+          "footprint": "",
+          "prefix": "GND",
+          "color": "#42D9B7",
+          "category": "Учебный проект"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "V1-+-R1-1",
+        "fromComponentId": "V1",
+        "fromPinNumber": "+",
+        "toComponentId": "R1",
+        "toPinNumber": "1",
+        "label": "VIN"
+      },
+      {
+        "id": "V1-+-J1-1",
+        "fromComponentId": "V1",
+        "fromPinNumber": "+",
+        "toComponentId": "J1",
+        "toPinNumber": "1",
+        "label": "VIN"
+      },
+      {
+        "id": "R1-2-R2-1",
+        "fromComponentId": "R1",
+        "fromPinNumber": "2",
+        "toComponentId": "R2",
+        "toPinNumber": "1",
+        "label": "VOUT"
+      },
+      {
+        "id": "R1-2-J2-1",
+        "fromComponentId": "R1",
+        "fromPinNumber": "2",
+        "toComponentId": "J2",
+        "toPinNumber": "1",
+        "label": "VOUT"
+      },
+      {
+        "id": "V1---R2-2",
+        "fromComponentId": "V1",
+        "fromPinNumber": "-",
+        "toComponentId": "R2",
+        "toPinNumber": "2",
+        "label": "GND"
+      },
+      {
+        "id": "V1---J1-2",
+        "fromComponentId": "V1",
+        "fromPinNumber": "-",
+        "toComponentId": "J1",
+        "toPinNumber": "2",
+        "label": "GND"
+      },
+      {
+        "id": "V1---J2-2",
+        "fromComponentId": "V1",
+        "fromPinNumber": "-",
+        "toComponentId": "J2",
+        "toPinNumber": "2",
+        "label": "GND"
+      },
+      {
+        "id": "V1---GND-1",
+        "fromComponentId": "V1",
+        "fromPinNumber": "-",
+        "toComponentId": "GND",
+        "toPinNumber": "1",
+        "label": "GND"
+      }
+    ],
+    "netLabels": [
+      {
+        "id": "V1-+",
+        "name": "VIN",
+        "scope": 2,
+        "componentId": "V1",
+        "pinNumber": "+"
+      },
+      {
+        "id": "R1-1",
+        "name": "VIN",
+        "scope": 2,
+        "componentId": "R1",
+        "pinNumber": "1"
+      },
+      {
+        "id": "J1-1",
+        "name": "VIN",
+        "scope": 2,
+        "componentId": "J1",
+        "pinNumber": "1"
+      },
+      {
+        "id": "R1-2",
+        "name": "VOUT",
+        "scope": 2,
+        "componentId": "R1",
+        "pinNumber": "2"
+      },
+      {
+        "id": "R2-1",
+        "name": "VOUT",
+        "scope": 2,
+        "componentId": "R2",
+        "pinNumber": "1"
+      },
+      {
+        "id": "J2-1",
+        "name": "VOUT",
+        "scope": 2,
+        "componentId": "J2",
+        "pinNumber": "1"
+      },
+      {
+        "id": "V1--",
+        "name": "GND",
+        "scope": 2,
+        "componentId": "V1",
+        "pinNumber": "-"
+      },
+      {
+        "id": "R2-2",
+        "name": "GND",
+        "scope": 2,
+        "componentId": "R2",
+        "pinNumber": "2"
+      },
+      {
+        "id": "J1-2",
+        "name": "GND",
+        "scope": 2,
+        "componentId": "J1",
+        "pinNumber": "2"
+      },
+      {
+        "id": "J2-2",
+        "name": "GND",
+        "scope": 2,
+        "componentId": "J2",
+        "pinNumber": "2"
+      },
+      {
+        "id": "GND-1",
+        "name": "GND",
+        "scope": 2,
+        "componentId": "GND",
+        "pinNumber": "1"
+      }
+    ]
+  },
+  "pcb": {
+    "name": "Учебная заготовка",
+    "width": 40,
+    "height": 30,
+    "thickness": 1.6
+  }
+}

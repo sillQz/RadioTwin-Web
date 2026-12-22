@@ -39,7 +39,10 @@ jobs:
         run: dotnet publish src/RadioTwin.Browser/RadioTwin.Browser.csproj -c Release --no-restore -o artifacts/site
 
       - name: Prepare GitHub Pages artifact
-        run: touch artifacts/site/wwwroot/.nojekyll
+        run: |
+          mkdir -p artifacts/site/wwwroot/course
+          cp -a src/RadioTwin.Browser/wwwroot/course/. artifacts/site/wwwroot/course/
+          touch artifacts/site/wwwroot/.nojekyll
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
